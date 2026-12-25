@@ -1,0 +1,242 @@
+from __future__ import annotations
+
+import secrets
+import string
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.deps import get_current_user, get_db
+from app.db.models import LicenseKey, Tenant, User
+from app.services.email_service import send_activation_email
+
+router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
+
+_ALPHABET = string.ascii_uppercase + string.digits
+
+
+def _generate_code(prefix: str = "ADIC-PRO") -> str:
+    part1 = "".join(secrets.choice(_ALPHABET) for _ in range(4))
+    part2 = "".join(secrets.choice(_ALPHABET) for _ in range(4))
+    return f"{prefix}-{part1}-{part2}"
+
+
+def _effective_plan(tenant: Tenant) -> str:
+    if tenant.plan in ("pro", "enterprise") and tenant.plan_expires_at:
+        if tenant.plan_expires_at > datetime.now(timezone.utc):
+            return tenant.plan
+        return "free"
+    return tenant.plan
+
+
+def require_super_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != "super_admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès réservé au développeur (super_admin).",
+        )
+    return current_user
+
+
+class GenerateLicenseIn(BaseModel):
+    duration_days: int = Field(365, ge=7, le=1825)
+    plan: str = Field("pro", pattern="^(pro|enterprise)$")
+    note: Optional[str] = Field(None, max_length=200)
+
+
+class RedeemLicenseIn(BaseModel):
+    code: str = Field(..., min_length=6, max_length=32)
+
+
+class ActivateTenantIn(BaseModel):
+    tenant_id: UUID
+    plan: str = Field("pro", pattern="^(free|pro|enterprise)$")
+    duration_days: int = Field(365, ge=1, le=1825)
+    is_trial: bool = False
+    send_email: bool = True
+
+
+@router.get("/me")
+def my_subscription(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    tenant = db.get(Tenant, current_user.tenant_id)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Organisation introuvable")
+    return {
+        "tenant_id": str(tenant.id),
+        "plan": _effective_plan(tenant),
+        "expires_at": tenant.plan_expires_at,
+        "role": current_user.role,
+    }
+
+
+@router.post("/redeem")
+def redeem_license_code(
+    payload: RedeemLicenseIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Permet à un client d'activer son abonnement avec un code unique acheté."""
+    normalized = payload.code.strip().upper()
+    # Verrouillage ligne FOR UPDATE pour empêcher une double utilisation concurrente
+    lic = db.scalar(
+        select(LicenseKey).where(LicenseKey.code == normalized).with_for_update()
+    )
+    if not lic or not lic.is_active:
+        raise HTTPException(status_code=404, detail="Code d'activation invalide ou désactivé")
+    if lic.redeemed_at is not None:
+        raise HTTPException(status_code=409, detail="Ce code a déjà été utilisé")
+
+    tenant = db.get(Tenant, current_user.tenant_id)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Organisation introuvable")
+
+    now = datetime.now(timezone.utc)
+    base = tenant.plan_expires_at if (tenant.plan_expires_at and tenant.plan_expires_at > now) else now
+    tenant.plan = lic.plan
+    tenant.plan_expires_at = base + timedelta(days=lic.duration_days)
+    lic.redeemed_by_tenant_id = tenant.id
+    lic.redeemed_at = now
+    db.commit()
+
+    return {
+        "status": "activated",
+        "plan": tenant.plan,
+        "expires_at": tenant.plan_expires_at,
+    }
+
+
+@router.post("/admin/generate-key")
+def admin_generate_license(
+    payload: GenerateLicenseIn,
+    admin: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Réservé au développeur : génère une clé prépayée unique (BaridiMob / CCP / terrain)."""
+    prefix = "ADIC-ENT" if payload.plan == "enterprise" else "ADIC-PRO"
+    code = _generate_code(prefix)
+    lic = LicenseKey(
+        code=code,
+        plan=payload.plan,
+        duration_days=payload.duration_days,
+        created_by=admin.id,
+        note=payload.note,
+    )
+    db.add(lic)
+    db.commit()
+    return {
+        "code": lic.code,
+        "plan": lic.plan,
+        "duration_days": lic.duration_days,
+        "note": lic.note,
+    }
+
+
+@router.get("/admin/keys")
+def admin_list_keys(
+    _: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    rows: List[LicenseKey] = list(
+        db.scalars(select(LicenseKey).order_by(LicenseKey.created_at.desc()).limit(100)).all()
+    )
+    return [
+        {
+            "id": str(r.id),
+            "code": r.code,
+            "plan": r.plan,
+            "duration_days": r.duration_days,
+            "is_active": r.is_active,
+            "redeemed_at": r.redeemed_at,
+            "note": r.note,
+        }
+        for r in rows
+    ]
+
+
+@router.get("/admin/tenants")
+def admin_list_tenants(
+    _: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Liste tous les comptes clients pour activation manuelle en 1 clic par le développeur."""
+    tenants = list(db.scalars(select(Tenant).order_by(Tenant.created_at.desc()).limit(200)).all())
+    users = list(db.scalars(select(User).where(User.role != "super_admin")).all())
+    admin_user_by_tenant = {}
+    for u in users:
+        if u.tenant_id not in admin_user_by_tenant or u.role == "admin":
+            admin_user_by_tenant[u.tenant_id] = u
+
+    return [
+        {
+            "tenant_id": str(t.id),
+            "company_name": t.name,
+            "contact_name": admin_user_by_tenant[t.id].full_name if t.id in admin_user_by_tenant else "—",
+            "email": admin_user_by_tenant[t.id].email if t.id in admin_user_by_tenant else "—",
+            "plan": t.plan,
+            "effective_plan": _effective_plan(t),
+            "expires_at": t.plan_expires_at,
+            "created_at": t.created_at,
+        }
+        for t in tenants
+    ]
+
+
+@router.post("/admin/activate-tenant")
+def admin_activate_tenant(
+    payload: ActivateTenantIn,
+    background_tasks: BackgroundTasks,
+    _: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Activation manuelle 1 clic (Essai 7j / 1 mois / 6 mois / 1 an) + email de confirmation auto."""
+    tenant = db.get(Tenant, payload.tenant_id)
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Client introuvable")
+
+    now = datetime.now(timezone.utc)
+    if payload.plan == "free":
+        tenant.plan = "free"
+        tenant.plan_expires_at = None
+        email_queued = False
+    else:
+        tenant.plan = payload.plan
+        expires_at = now + timedelta(days=payload.duration_days)
+        tenant.plan_expires_at = expires_at
+        email_queued = False
+
+        if payload.send_email:
+            recipient = db.scalar(
+                select(User)
+                .where(User.tenant_id == tenant.id, User.role != "super_admin")
+                .order_by(User.created_at.asc())
+            )
+            if recipient:
+                background_tasks.add_task(
+                    send_activation_email,
+                    to_email=recipient.email,
+                    contact_name=recipient.full_name,
+                    company_name=tenant.name,
+                    plan=tenant.plan,
+                    duration_days=payload.duration_days,
+                    expires_at=expires_at,
+                    is_trial=payload.is_trial,
+                )
+                email_queued = True
+
+    db.commit()
+    return {
+        "tenant_id": str(tenant.id),
+        "plan": tenant.plan,
+        "is_trial": payload.is_trial,
+        "duration_days": payload.duration_days if payload.plan != "free" else 0,
+        "expires_at": tenant.plan_expires_at,
+        "email_queued": email_queued,
+    }

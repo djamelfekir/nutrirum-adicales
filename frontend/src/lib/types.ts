@@ -1,0 +1,142 @@
+export type NutritionStandard = "INRA" | "FEDNA";
+export type VerificationStatus = "pending" | "verified";
+export type AccessTier = "free" | "pro" | "dev";
+
+export interface ClientAccountRecord {
+  id: string;
+  companyName: string;
+  contactName: string;
+  email: string;
+  plan: "free" | "pro" | "enterprise";
+  isTrial?: boolean;
+  expiresAt?: string;
+  activationRequested?: boolean;
+  createdAt: string;
+}
+export type Species = "dairy_cattle" | "beef_cattle" | "sheep" | "goat";
+export type LactationStage = "early" | "mid" | "late" | "dry" | "none";
+export type IngredientCategory = "forage" | "concentrate" | "byproduct" | "mineral_cmv" | "urea_additive";
+export type ConstraintUnit = "kg_as_fed" | "kg_dm" | "pct_dm";
+export type PriceUnit = "kg" | "quintal" | "ton";
+
+export interface AnimalProfile {
+  id: string;
+  name: string;
+  farmName: string;
+  species: Species;
+  headCount: number;
+  liveWeightKg: number;
+  activityFactor: number;
+  parityMultiparous: boolean;
+  milkYieldL: number;
+  fatGL: number;
+  proteinGL: number;
+  lactationStage: LactationStage;
+  targetAdgG: number;
+}
+
+export interface NutritionalRequirements {
+  standard: NutritionStandard;
+  energyUnit: "UFL" | "UFV" | "ENl (Mcal)" | "EM (Mcal)";
+  energyNeed: number;
+  proteinPrimaryLabel: "PDIN" | "PB";
+  proteinPrimaryNeedG: number;
+  proteinSecondaryLabel: "PDIE" | "PDIA";
+  proteinSecondaryNeedG: number;
+  caNeedG: number;
+  pNeedG: number;
+  intakeUnit: "UEL" | "UEB" | "UEM" | "kg MS";
+  maxIntake: number;
+  minForagePctDm: number;
+  minCbPctDm: number;
+  minNdfPctDm: number;
+  minAdfPctDm: number;
+  maxStarchPctDm: number;
+  maxPdiGapGPerUf: number;
+  caPMin: number;
+  caPMax: number;
+}
+
+export interface IngredientItem {
+  id: string;
+  code: string;
+  name: string;
+  category: IngredientCategory;
+  isGlobal: boolean;
+  dmPct: number;
+  // INRA (France) — par kg MS
+  ufl: number;
+  ufv: number;
+  pdinG: number;
+  pdieG: number;
+  uel: number;
+  ueb: number;
+  uem: number;
+  crudeFiberPct: number;
+  ndfPct: number; // FND en FEDNA
+  adfPct: number; // FAD en FEDNA
+  starchPct: number; // Almidón en FEDNA
+  // FEDNA (Espagne) — par kg MS (valeurs indicatives à valider par l'admin)
+  fednaEnlMcal: number;
+  fednaEmMcal: number;
+  fednaPbG: number;   // Proteína Bruta (g/kg MS)
+  fednaPdiaG: number; // Protéine non dégradable / by-pass (g/kg MS)
+  // Minéraux (communs, g/kg MS)
+  caG: number;
+  pG: number;
+  // Prix marché DZD / kg brut
+  priceDzdKg: number;
+  defaultMaxAsFedKg?: number;
+  // Contrôle admin avant publication
+  verificationStatus: VerificationStatus;
+  verifiedAt?: string;
+  sourceNote?: string;
+}
+
+export interface ConstraintSetting {
+  enabled: boolean;
+  minValue: string;
+  maxValue: string;
+  unit: ConstraintUnit;
+}
+
+export interface AlertItem {
+  level: "info" | "warning" | "critical";
+  code: string;
+  message: string;
+}
+
+export interface RationLineResult {
+  code: string;
+  name: string;
+  qtyAsFedKg: number;
+  qtyDmKg: number;
+  pctDm: number;
+  costPerHeadDay: number;
+  batchAsFedKg: number;
+}
+
+export interface RationEvaluation {
+  standard: NutritionStandard;
+  lines: RationLineResult[];
+  totalAsFedKg: number;
+  totalDmKg: number;
+  energySupply: number;
+  proteinPrimarySupplyG: number;
+  proteinSecondarySupplyG: number;
+  intakeEffective: number;
+  foragePctDm: number;
+  cbPctDm: number;
+  ndfPctDm: number;
+  adfPctDm: number;
+  starchPctDm: number;
+  caSupplyG: number;
+  pSupplyG: number;
+  caPRatio: number | null;
+  pdiGapGPerUf: number | null;
+  coveragePct: Record<string, number>;
+  costPerHeadDay: number;
+  costPerBatchDay: number;
+  costPerLiterMilk: number | null;
+  alerts: AlertItem[];
+}

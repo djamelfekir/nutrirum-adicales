@@ -1,0 +1,95 @@
+# Stack PRODUCTION NutriRum by ADICALES
+# Déploiement sur VPS :
+#   cp .env.prod.example .env.prod
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod exec backend python -m seeds.seed_db
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: nutrirum-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nutrirum}
+      POSTGRES_USER: ${POSTGRES_USER:-nutrirum}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD dans .env.prod}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nutrirum} -d ${POSTGRES_DB:-nutrirum}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: nutrirum-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nutrirum}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-nutrirum}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Definir JWT_SECRET_KEY dans .env.prod}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://www.nutrirum.adicales.com,https://nutrirum.adicales.com}
+      DEFAULT_CURRENCY: DZD
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-NutriRum by ADICALES <no-reply@adicales.com>}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://www.nutrirum.adicales.com}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+      SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-Admin Adicales}
+    networks:
+      - internal
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.nutrirum.adicales.com/api/v1}
+        NEXT_PUBLIC_PROD_MODE: "true"
+    container_name: nutrirum-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.nutrirum.adicales.com/api/v1}
+      NEXT_PUBLIC_PROD_MODE: "true"
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: nutrirum-caddy
+    restart: unless-stopped
+    depends_on:
+      - frontend
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    driver: bridge

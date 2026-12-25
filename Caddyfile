@@ -1,0 +1,15 @@
+# Reverse proxy HTTPS automatique (Let's Encrypt) pour NutriRum by ADICALES
+
+nutrirum.adicales.com {
+    redir https://www.nutrirum.adicales.com{uri} permanent
+}
+
+www.nutrirum.adicales.com {
+    encode gzip zstd
+    reverse_proxy frontend:3000
+}
+
+api.nutrirum.adicales.com {
+    encode gzip zstd
+    reverse_proxy backend:8000
+}

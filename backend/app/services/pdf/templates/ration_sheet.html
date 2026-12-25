@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Fiche de Ration — {{ ration_name }}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 10px; color: #1e293b; line-height: 1.4; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #15803d; padding-bottom: 10px; margin-bottom: 14px; }
+    .brand { font-size: 18px; font-weight: bold; color: #15803d; }
+    .subtitle { font-size: 10px; color: #64748b; }
+    .meta { text-align: right; font-size: 9px; color: #475569; }
+    .grid { display: flex; gap: 10px; margin-bottom: 14px; }
+    .kpi { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; }
+    .kpi-label { font-size: 8px; text-transform: uppercase; color: #64748b; }
+    .kpi-value { font-size: 14px; font-weight: bold; color: #0f172a; margin-top: 2px; }
+    .kpi-green .kpi-value { color: #15803d; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #15803d; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; margin: 14px 0 6px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    th { background: #15803d; color: #fff; text-align: left; padding: 6px 7px; font-size: 9px; }
+    th.num, td.num { text-align: right; }
+    td { border-bottom: 1px solid #e2e8f0; padding: 5px 7px; }
+    tr.total td { font-weight: bold; background: #f0fdf4; border-top: 2px solid #15803d; }
+    .bar-wrap { width: 100%; background: #e2e8f0; height: 7px; border-radius: 4px; overflow: hidden; }
+    .bar { height: 7px; border-radius: 4px; background: #16a34a; }
+    .bar.warn { background: #d97706; }
+    .bar.crit { background: #dc2626; }
+    .alert { padding: 6px 9px; border-radius: 5px; margin-bottom: 4px; font-size: 9px; }
+    .alert.critical { background: #fef2f2; border-left: 3px solid #dc2626; color: #991b1b; }
+    .alert.warning { background: #fffbeb; border-left: 3px solid #d97706; color: #92400e; }
+    .footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-size: 8px; color: #64748b; display: flex; justify-content: space-between; }
+    .watermark { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 9999; pointer-events: none; }
+    .watermark-text { position: absolute; font-size: 56px; font-weight: bold; color: rgba(220, 38, 38, 0.14); transform: rotate(-32deg); letter-spacing: 6px; }
+  </style>
+</head>
+<body>
+  {% if is_trial %}
+  <div class="watermark">
+    <div class="watermark-text" style="top: 8%; left: 10%;">TEST</div>
+    <div class="watermark-text" style="top: 8%; left: 58%;">TEST</div>
+    <div class="watermark-text" style="top: 34%; left: 28%;">VERSION TEST</div>
+    <div class="watermark-text" style="top: 62%; left: 10%;">TEST</div>
+    <div class="watermark-text" style="top: 62%; left: 58%;">TEST</div>
+    <div class="watermark-text" style="top: 84%; left: 30%;">VERSION TEST</div>
+  </div>
+  {% endif %}
+  <div class="header">
+    <div>
+      {% if logo_uri %}
+      <img src="{{ logo_uri }}" alt="Sarl Adicales Algerie" style="height: 36px; margin-bottom: 4px;" />
+      {% endif %}
+      <div class="brand">NutriRum by ADICALES</div>
+      <div class="subtitle">{{ tenant_name }} — Référentiel {{ standard }} (Saisie Brut / Calcul MS)</div>
+    </div>
+    <div class="meta">
+      <div><strong>{{ ration_name }}</strong></div>
+      <div>Élevage : {{ farm_name or "Non renseigné" }}</div>
+      <div>Lot : {{ group_name }} ({{ head_count }} têtes)</div>
+      <div>Généré le : {{ generated_at }}</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="kpi kpi-green">
+      <div class="kpi-label">Coût / tête / jour</div>
+      <div class="kpi-value">{{ "%.2f"|format(summary.cost_per_head_day) }} DA</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Coût lot ({{ head_count }} têtes/j)</div>
+      <div class="kpi-value">{{ "%.0f"|format(summary.cost_per_batch_day) }} DA</div>
+    </div>
+    <div class="kpi kpi-green">
+      <div class="kpi-label">Coût / Litre de lait</div>
+      <div class="kpi-value">
+        {% if summary.cost_per_liter_milk is not none %}
+          {{ "%.2f"|format(summary.cost_per_liter_milk) }} DA/L
+        {% else %}
+          —
+        {% endif %}
+      </div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Ingestion totale / tête</div>
+      <div class="kpi-value">{{ "%.2f"|format(summary.total_as_fed_kg) }} kg brut</div>
+      <div class="subtitle">{{ "%.2f"|format(summary.total_dm_kg) }} kg MS</div>
+    </div>
+  </div>
+
+  <h2>Composition journalière recommandée</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Ingrédient</th>
+        <th class="num">kg Brut / tête</th>
+        <th class="num">kg MS / tête</th>
+        <th class="num">% MS</th>
+        <th class="num">Total lot ({{ head_count }} t.)</th>
+        <th class="num">Coût / tête (DA)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in summary.lines %}
+      <tr>
+        <td>{{ line.name }}</td>
+        <td class="num"><strong>{{ "%.2f"|format(line.qty_as_fed_kg) }}</strong></td>
+        <td class="num">{{ "%.2f"|format(line.qty_dm_kg) }}</td>
+        <td class="num">{{ "%.1f"|format(line.pct_dm) }}%</td>
+        <td class="num">{{ "%.1f"|format(line.batch_as_fed_kg) }} kg</td>
+        <td class="num">{{ "%.2f"|format(line.cost_per_head_day) }}</td>
+      </tr>
+      {% endfor %}
+      <tr class="total">
+        <td>TOTAL</td>
+        <td class="num">{{ "%.2f"|format(summary.total_as_fed_kg) }} kg</td>
+        <td class="num">{{ "%.2f"|format(summary.total_dm_kg) }} kg</td>
+        <td class="num">100.0%</td>
+        <td class="num">{{ "%.1f"|format(summary.total_as_fed_kg * head_count) }} kg</td>
+        <td class="num">{{ "%.2f"|format(summary.cost_per_head_day) }} DA</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Couverture des besoins nutritionnels (INRA)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Critère</th>
+        <th class="num">Couverture</th>
+        <th style="width: 45%;">Jauge</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for key, pct in summary.coverage_pct.items() %}
+      <tr>
+        <td><strong>{{ key }}</strong></td>
+        <td class="num">{{ "%.1f"|format(pct) }}%</td>
+        <td>
+          <div class="bar-wrap">
+            <div class="bar {% if pct < 95 or pct > 125 %}warn{% endif %}" style="width: {{ [pct, 100]|min }}%;"></div>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Équilibre ruminal & minéral</h2>
+  <p>
+    Fourrages : <strong>{{ "%.1f"|format(summary.forage_pct_dm) }}% MS</strong> &nbsp;|&nbsp;
+    Cellulose brute : <strong>{{ "%.1f"|format(summary.cb_pct_dm) }}% MS</strong> &nbsp;|&nbsp;
+    NDF : <strong>{{ "%.1f"|format(summary.ndf_pct_dm) }}% MS</strong> &nbsp;|&nbsp;
+    Amidon : <strong>{{ "%.1f"|format(summary.starch_pct_dm) }}% MS</strong> &nbsp;|&nbsp;
+    Ca/P : <strong>{{ summary.ca_p_ratio if summary.ca_p_ratio is not none else "—" }}</strong> &nbsp;|&nbsp;
+    Δ(PDIN−PDIE)/UF : <strong>{{ summary.pdi_gap_g_per_uf if summary.pdi_gap_g_per_uf is not none else "—" }}</strong>
+  </p>
+
+  {% if alerts %}
+  <h2>Alertes & points de vigilance</h2>
+  {% for a in alerts %}
+    <div class="alert {{ a.level }}">{{ a.message }}</div>
+  {% endfor %}
+  {% endif %}
+
+  <div class="footer">
+    <span>NutriRum by ADICALES — Sarl Adicales Algerie · www.adicales.com (Devise : DZD)</span>
+    <span>Norme utilisée : {{ standard }} — Vérifier l'humidité réelle des fourrages avant distribution.</span>
+  </div>
+</body>
+</html>

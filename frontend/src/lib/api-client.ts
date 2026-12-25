@@ -1,0 +1,101 @@
+export const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1"
+).replace(/\/$/, "");
+
+export const IS_PROD_MODE = process.env.NEXT_PUBLIC_PROD_MODE === "true";
+
+export interface AuthMeResponse {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: "super_admin" | "admin" | "nutritionist" | "sales_rep" | "farmer";
+  tenant_id: string;
+  tenant_name: string;
+  currency: string;
+  plan: "free" | "pro" | "enterprise";
+  effective_plan: "free" | "pro" | "enterprise";
+  expires_at: string | null;
+}
+
+export interface ApiTenantRow {
+  tenant_id: string;
+  company_name: string;
+  contact_name: string;
+  email: string;
+  plan: "free" | "pro" | "enterprise";
+  effective_plan: "free" | "pro" | "enterprise";
+  expires_at: string | null;
+  created_at: string;
+}
+
+async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: `Erreur serveur (${res.status})` }));
+    throw new Error(typeof err.detail === "string" ? err.detail : "Erreur API");
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function loginApi(email: string, password: string): Promise<string> {
+  const data = await apiRequest<{ access_token: string }>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  return data.access_token;
+}
+
+export async function registerApi(payload: {
+  company_name: string;
+  full_name: string;
+  email: string;
+  password: string;
+}): Promise<string> {
+  const data = await apiRequest<{ access_token: string }>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return data.access_token;
+}
+
+export async function fetchMeApi(token: string): Promise<AuthMeResponse> {
+  return apiRequest<AuthMeResponse>("/auth/me", { method: "GET" }, token);
+}
+
+export async function adminListTenantsApi(token: string): Promise<ApiTenantRow[]> {
+  return apiRequest<ApiTenantRow[]>("/subscriptions/admin/tenants", { method: "GET" }, token);
+}
+
+export async function adminActivateTenantApi(
+  token: string,
+  payload: {
+    tenant_id: string;
+    plan: "free" | "pro" | "enterprise";
+    duration_days: number;
+    is_trial: boolean;
+    send_email: boolean;
+  }
+): Promise<{
+  tenant_id: string;
+  plan: string;
+  is_trial: boolean;
+  duration_days: number;
+  expires_at: string | null;
+  email_queued: boolean;
+}> {
+  return apiRequest(
+    "/subscriptions/admin/activate-tenant",
+    { method: "POST", body: JSON.stringify(payload) },
+    token
+  );
+}

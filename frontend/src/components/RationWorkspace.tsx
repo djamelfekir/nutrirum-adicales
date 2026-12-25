@@ -1,0 +1,1495 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  Calculator,
+  Copy,
+  FileText,
+  KeyRound,
+  Lock,
+  LogOut,
+  Milk,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Wheat,
+  X,
+} from "lucide-react";
+import {
+  AccessTier,
+  AnimalProfile,
+  ClientAccountRecord,
+  ConstraintSetting,
+  IngredientCategory,
+  IngredientItem,
+  LactationStage,
+  NutritionStandard,
+  PriceUnit,
+  Species,
+} from "@/lib/types";
+import {
+  DEFAULT_ANIMAL_PROFILE,
+  INITIAL_INGREDIENTS,
+  INITIAL_QUANTITIES_AS_FED,
+  calculateRequirementsLocal,
+  evaluateRationLocal,
+  optimizeRationHeuristicLocal,
+} from "@/lib/inra-local";
+import { asFedToDm, formatDA, formatNum, unitDA, unitDay, unitKg, unitL } from "@/lib/format";
+import {
+  LOCALE_META,
+  Locale,
+  TRANSLATIONS,
+  translateCategory,
+  translateIngredientName,
+} from "@/lib/i18n";
+import { CoverageGauge } from "./CoverageGauge";
+import { AlertBanner } from "./AlertBanner";
+import { RationReportView } from "./RationReportView";
+import { AdminNutrientsPanel } from "./AdminNutrientsPanel";
+import { DevClientsPanel } from "./DevClientsPanel";
+import { AuthScreen } from "./AuthScreen";
+import {
+  AuthMeResponse,
+  IS_PROD_MODE,
+  adminActivateTenantApi,
+  adminListTenantsApi,
+  fetchMeApi,
+} from "@/lib/api-client";
+
+const TOKEN_STORAGE_KEY = "nutrirum_auth_token";
+
+type TabId = "ration" | "animal" | "ingredients" | "admin" | "report";
+type CalcMode = "manual" | "optimize";
+
+const STORAGE_KEY = "nutrirum_adicales_state_v5";
+
+// Ingrédients essentiels accessibles en version GRATUITE (les autres sont réservés PRO)
+const FREE_INGREDIENT_CODES = new Set([
+  "ENS_MAIS",
+  "FOIN_GRAM",
+  "PAILLE",
+  "MAIS_GR",
+  "TT_SOJA",
+  "CMV_18_6",
+]);
+const FREE_MAX_HEAD_COUNT = 10;
+
+const INITIAL_CLIENTS: ClientAccountRecord[] = [
+  {
+    id: "client-current",
+    companyName: "Mon compte (Session actuelle)",
+    contactName: "Utilisateur connecté",
+    email: "client@ferme-dz.com",
+    plan: "free",
+    createdAt: "25/12/2026",
+  },
+  {
+    id: "client-2",
+    companyName: "Usine Aliment El Baraka",
+    contactName: "Karim B.",
+    email: "karim@elbaraka-dz.com",
+    plan: "pro",
+    expiresAt: "25/12/2027",
+    createdAt: "10/12/2026",
+  },
+  {
+    id: "client-3",
+    companyName: "Élevage Laitier des Hauts Plateaux",
+    contactName: "Amine M.",
+    email: "amine@elevage-setif.dz",
+    plan: "free",
+    activationRequested: true,
+    createdAt: "24/12/2026",
+  },
+];
+
+function addDaysFormatted(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toLocaleDateString("fr-DZ");
+}
+
+export function RationWorkspace() {
+  const [tier, setTier] = useState<AccessTier>("free");
+  const [locale, setLocale] = useState<Locale>("fr");
+  const [tab, setTab] = useState<TabId>("ration");
+  const [mode, setMode] = useState<CalcMode>("manual");
+  const [standard, setStandard] = useState<NutritionStandard>("INRA");
+  const [companyName, setCompanyName] = useState("");
+  const [rationName, setRationName] = useState("Ration Laitière Standard 28L");
+  const [profile, setProfile] = useState<AnimalProfile>(DEFAULT_ANIMAL_PROFILE);
+  const [ingredients, setIngredients] = useState<IngredientItem[]>(INITIAL_INGREDIENTS);
+  const [quantities, setQuantities] = useState<Record<string, number>>(INITIAL_QUANTITIES_AS_FED);
+  const [constraints, setConstraints] = useState<Record<string, ConstraintSetting>>({
+    ENS_MAIS: { enabled: true, minValue: "18", maxValue: "32", unit: "kg_as_fed" },
+    FOIN_GRAM: { enabled: true, minValue: "2", maxValue: "6", unit: "kg_as_fed" },
+    PAILLE: { enabled: true, minValue: "0", maxValue: "1.5", unit: "kg_as_fed" },
+    CMV_18_6: { enabled: true, minValue: "0.15", maxValue: "0.30", unit: "kg_as_fed" },
+    UREE_ENC: { enabled: true, minValue: "0", maxValue: "0.10", unit: "kg_as_fed" },
+    CARB_CA: { enabled: true, minValue: "0", maxValue: "0.20", unit: "kg_as_fed" },
+  });
+  const [clients, setClients] = useState<ClientAccountRecord[]>(INITIAL_CLIENTS);
+  const [bulkPriceUnit, setBulkPriceUnit] = useState<PriceUnit>("kg");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [requestEmail, setRequestEmail] = useState("client@ferme-dz.com");
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<AuthMeResponse | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(IS_PROD_MODE);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Formulaire nouvel ingrédient personnalisé (PRO / DEV)
+  const [newIngName, setNewIngName] = useState("");
+  const [newIngCat, setNewIngCat] = useState<IngredientCategory>("concentrate");
+  const [newIngDm, setNewIngDm] = useState("88");
+  const [newIngUfl, setNewIngUfl] = useState("1.00");
+  const [newIngPrice, setNewIngPrice] = useState("65");
+
+  // Restauration de session réelle (en mode production)
+  const loadAuthSession = async (token: string) => {
+    const me = await fetchMeApi(token);
+    setAuthToken(token);
+    setAuthUser(me);
+    setRequestEmail(me.email);
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+
+    if (me.role === "super_admin") {
+      setTier("dev");
+      const rows = await adminListTenantsApi(token).catch(() => []);
+      setClients(
+        rows.map((r) => ({
+          id: r.tenant_id,
+          companyName: r.company_name,
+          contactName: r.contact_name,
+          email: r.email,
+          plan: r.effective_plan,
+          expiresAt: r.expires_at ? new Date(r.expires_at).toLocaleDateString("fr-DZ") : undefined,
+          createdAt: new Date(r.created_at).toLocaleDateString("fr-DZ"),
+        }))
+      );
+    } else if (me.effective_plan === "pro" || me.effective_plan === "enterprise") {
+      setTier("pro");
+    } else {
+      setTier("free");
+    }
+  };
+
+  useEffect(() => {
+    if (!IS_PROD_MODE) return;
+    const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!savedToken) {
+      setAuthLoading(false);
+      return;
+    }
+    loadAuthSession(savedToken)
+      .catch(() => {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        setAuthToken(null);
+        setAuthUser(null);
+      })
+      .finally(() => setAuthLoading(false));
+  }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setAuthToken(null);
+    setAuthUser(null);
+    setTier("free");
+    setTab("ration");
+  };
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (!IS_PROD_MODE && (parsed.tier === "free" || parsed.tier === "pro" || parsed.tier === "dev")) {
+          setTier(parsed.tier);
+        }
+        if (parsed.profile) setProfile(parsed.profile);
+        if (parsed.locale === "fr" || parsed.locale === "ar" || parsed.locale === "en") {
+          setLocale(parsed.locale);
+        }
+        if (parsed.standard === "INRA" || parsed.standard === "FEDNA") setStandard(parsed.standard);
+        if (Array.isArray(parsed.ingredients) && parsed.ingredients.length > 0) setIngredients(parsed.ingredients);
+        if (parsed.quantities) setQuantities(parsed.quantities);
+        if (parsed.constraints) setConstraints(parsed.constraints);
+        if (Array.isArray(parsed.clients) && parsed.clients.length > 0) setClients(parsed.clients);
+        if (typeof parsed.companyName === "string") setCompanyName(parsed.companyName);
+        if (parsed.rationName) setRationName(parsed.rationName);
+      }
+    } catch {
+      // ignore
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ tier, locale, profile, standard, ingredients, quantities, constraints, clients, companyName, rationName })
+      );
+    } catch {
+      // ignore
+    }
+  }, [hydrated, tier, locale, profile, standard, ingredients, quantities, constraints, clients, companyName, rationName]);
+
+  // Synchronise direction RTL (Arabe) / LTR (Français, Anglais)
+  useEffect(() => {
+    document.documentElement.dir = LOCALE_META[locale].dir;
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  const t = TRANSLATIONS[locale];
+
+  const isFree = tier === "free";
+  const isDev = tier === "dev";
+  const canAccessAdmin = tier === "pro" || tier === "dev";
+
+  // Si on repasse en Gratuit alors qu'on était sur Admin ou FEDNA, on sécurise l'état
+  useEffect(() => {
+    if (isFree && tab === "admin") setTab("ration");
+    if (isFree && standard === "FEDNA") setStandard("INRA");
+  }, [isFree, tab, standard]);
+
+  // Filtrage strict selon abonnement
+  const visibleIngredients = useMemo(
+    () => (isFree ? ingredients.filter((i) => FREE_INGREDIENT_CODES.has(i.code)) : ingredients),
+    [isFree, ingredients]
+  );
+  const lockedIngredientsCount = ingredients.length - visibleIngredients.length;
+
+  // Profil effectif (plafond 10 têtes et bovin laitier en mode Gratuit)
+  const effectiveProfile = useMemo<AnimalProfile>(
+    () =>
+      isFree
+        ? {
+            ...profile,
+            species: "dairy_cattle",
+            headCount: Math.min(FREE_MAX_HEAD_COUNT, Math.max(1, profile.headCount)),
+            companyName: undefined,
+          } as AnimalProfile
+        : profile,
+    [isFree, profile]
+  );
+
+  // Quantités effectives (ingrédients verrouillés exclus en Gratuit)
+  const effectiveQuantities = useMemo<Record<string, number>>(() => {
+    if (!isFree) return quantities;
+    const map: Record<string, number> = {};
+    for (const ing of visibleIngredients) {
+      map[ing.code] = quantities[ing.code] ?? 0;
+    }
+    return map;
+  }, [isFree, visibleIngredients, quantities]);
+
+  const effectiveStandard: NutritionStandard = isFree ? "INRA" : standard;
+
+  const requirements = useMemo(
+    () => calculateRequirementsLocal(effectiveProfile, effectiveStandard),
+    [effectiveProfile, effectiveStandard]
+  );
+  const evaluation = useMemo(
+    () => evaluateRationLocal(effectiveProfile, requirements, visibleIngredients, effectiveQuantities),
+    [effectiveProfile, requirements, visibleIngredients, effectiveQuantities]
+  );
+
+  const pendingCount = useMemo(
+    () => ingredients.filter((i) => i.verificationStatus === "pending").length,
+    [ingredients]
+  );
+
+  const flash = (msg: string, ms = 4500) => {
+    setStatusMessage(msg);
+    setTimeout(() => setStatusMessage(null), ms);
+  };
+
+  const handleQtyChange = (code: string, value: string) => {
+    const num = parseFloat(value);
+    setQuantities((prev) => ({ ...prev, [code]: Number.isFinite(num) && num >= 0 ? num : 0 }));
+  };
+
+  const handleRunOptimize = () => {
+    const optimized = optimizeRationHeuristicLocal(
+      effectiveProfile,
+      requirements,
+      visibleIngredients,
+      effectiveQuantities,
+      constraints
+    );
+    setQuantities((prev) => ({ ...prev, ...optimized }));
+    flash(
+      `Ration recalculée selon les normes ${effectiveStandard} au moindre coût (DZD).`
+    );
+  };
+
+  const handleBulkPriceChange = (id: string, inputVal: string) => {
+    const num = parseFloat(inputVal);
+    if (!Number.isFinite(num) || num < 0) return;
+    const divisor = bulkPriceUnit === "ton" ? 1000 : bulkPriceUnit === "quintal" ? 100 : 1;
+    setIngredients((prev) => prev.map((ing) => (ing.id === id ? { ...ing, priceDzdKg: num / divisor } : ing)));
+  };
+
+  const displayBulkPrice = (priceKg: number): string => {
+    const mult = bulkPriceUnit === "ton" ? 1000 : bulkPriceUnit === "quintal" ? 100 : 1;
+    return String(Math.round(priceKg * mult * 100) / 100);
+  };
+
+  const handleDuplicateIngredient = (src: IngredientItem) => {
+    if (isFree) {
+      setShowUpgradeModal(true);
+      return;
+    }
+    const suffix = Math.floor(Math.random() * 900 + 100);
+    const clone: IngredientItem = {
+      ...src,
+      id: `custom-${Date.now()}`,
+      code: `${src.code}_${suffix}`,
+      name: `${src.name} (Perso)`,
+      isGlobal: false,
+      verificationStatus: "pending",
+    };
+    setIngredients((prev) => [clone, ...prev]);
+    flash(`Ingrédient « ${clone.name} » dupliqué.`);
+  };
+
+  const handleCreateIngredient = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isFree) {
+      setShowUpgradeModal(true);
+      return;
+    }
+    if (!newIngName.trim()) return;
+    const uflVal = Math.max(0, parseFloat(newIngUfl) || 0);
+    const item: IngredientItem = {
+      id: `custom-${Date.now()}`,
+      code: `PERSO_${Date.now().toString().slice(-4)}`,
+      name: newIngName.trim(),
+      category: newIngCat,
+      isGlobal: false,
+      dmPct: Math.min(100, Math.max(1, parseFloat(newIngDm) || 88)),
+      ufl: uflVal,
+      ufv: uflVal,
+      pdinG: 120,
+      pdieG: 110,
+      uel: newIngCat === "forage" ? 1.05 : 0,
+      ueb: newIngCat === "forage" ? 1.1 : 0,
+      uem: newIngCat === "forage" ? 1.15 : 0,
+      crudeFiberPct: newIngCat === "forage" ? 28 : 8,
+      ndfPct: newIngCat === "forage" ? 52 : 22,
+      adfPct: newIngCat === "forage" ? 31 : 10,
+      starchPct: newIngCat === "concentrate" ? 45 : 2,
+      fednaEnlMcal: Math.round(uflVal * 1.7 * 100) / 100,
+      fednaEmMcal: Math.round(uflVal * 2.75 * 100) / 100,
+      fednaPbG: 160,
+      fednaPdiaG: 50,
+      caG: 3.0,
+      pG: 3.5,
+      priceDzdKg: Math.max(0, parseFloat(newIngPrice) || 0),
+      verificationStatus: "pending",
+      sourceNote: "Créé manuellement — à vérifier dans Admin.",
+    };
+    setIngredients((prev) => [item, ...prev]);
+    setNewIngName("");
+    flash(`Ingrédient « ${item.name} » ajouté.`);
+  };
+
+  const handleUpdateIngredient = (updated: IngredientItem) => {
+    setIngredients((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    flash(
+      updated.verificationStatus === "verified"
+        ? `« ${updated.name} » mis à jour et marqué Vérifié.`
+        : `« ${updated.name} » mis à jour.`
+    );
+  };
+
+  const handleVerifyAll = () => {
+    const now = new Date().toLocaleDateString("fr-DZ");
+    setIngredients((prev) =>
+      prev.map((i) => ({ ...i, verificationStatus: "verified", verifiedAt: now }))
+    );
+    flash("Toutes les matières premières ont été marquées vérifiées.");
+  };
+
+  const handleActivateClient = async (
+    id: string,
+    plan: "free" | "pro",
+    durationDays?: number,
+    isTrial = false
+  ) => {
+    if (IS_PROD_MODE && authToken) {
+      try {
+        const res = await adminActivateTenantApi(authToken, {
+          tenant_id: id,
+          plan,
+          duration_days: durationDays || 365,
+          is_trial: isTrial,
+          send_email: true,
+        });
+        const expLabel = res.expires_at ? new Date(res.expires_at).toLocaleDateString("fr-DZ") : undefined;
+        setClients((prev) =>
+          prev.map((c) =>
+            c.id === id
+              ? { ...c, plan, isTrial: plan === "pro" ? isTrial : false, expiresAt: expLabel, activationRequested: false }
+              : c
+          )
+        );
+        flash(
+          plan === "pro"
+            ? `Activé sur le serveur (${durationDays} j)${res.email_queued ? " — email SMTP mis en file d'envoi." : "."}`
+            : "Compte repassé en Gratuit sur le serveur."
+        );
+      } catch (err) {
+        flash(err instanceof Error ? err.message : "Erreur d'activation API");
+      }
+      return;
+    }
+
+    const expiresAt = plan === "pro" && durationDays ? addDaysFormatted(durationDays) : undefined;
+    setClients((prev) =>
+      prev.map((c) =>
+        c.id === id
+          ? { ...c, plan, isTrial: plan === "pro" ? isTrial : false, expiresAt, activationRequested: false }
+          : c
+      )
+    );
+    const target = clients.find((c) => c.id === id);
+    if (plan === "pro") {
+      flash(
+        isTrial
+          ? `Essai PRO de ${durationDays} jours activé pour « ${target?.companyName || id} » (échéance ${expiresAt}) — email de confirmation prêt.`
+          : `Compte « ${target?.companyName || id} » activé en PRO (${durationDays} jours, échéance ${expiresAt}) — email de confirmation prêt.`
+      );
+    } else {
+      flash(`Compte « ${target?.companyName || id} » repassé en Gratuit.`);
+    }
+  };
+
+  const handleAddDemoClient = (company: string, contactName: string, email: string) => {
+    setClients((prev) => [
+      {
+        id: `client-${Date.now()}`,
+        companyName: company,
+        contactName,
+        email,
+        plan: "free",
+        createdAt: new Date().toLocaleDateString("fr-DZ"),
+      },
+      ...prev,
+    ]);
+    flash(`Compte client « ${company} » ajouté (Gratuit).`);
+  };
+
+  const handleRequestActivation = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = requestEmail.trim().toLowerCase();
+    setClients((prev) => {
+      const exists = prev.some((c) => c.email === cleaned);
+      if (exists) {
+        return prev.map((c) =>
+          c.email === cleaned ? { ...c, activationRequested: true } : c
+        );
+      }
+      return [
+        {
+          id: `client-${Date.now()}`,
+          companyName: profile.farmName || "Nouveau client",
+          contactName: "Demande PRO",
+          email: cleaned,
+          plan: "free",
+          activationRequested: true,
+          createdAt: new Date().toLocaleDateString("fr-DZ"),
+        },
+        ...prev,
+      ];
+    });
+    setShowUpgradeModal(false);
+    flash(
+      `Demande enregistrée pour ${cleaned} ! Ouvrez l'aperçu « Développeur » → « Admin / Dev » pour activer ce compte en 1 clic.`
+    );
+  };
+
+  const handleResetDemo = () => {
+    setTier("free");
+    setCompanyName("");
+    setProfile(DEFAULT_ANIMAL_PROFILE);
+    setStandard("INRA");
+    setIngredients(INITIAL_INGREDIENTS);
+    setQuantities(INITIAL_QUANTITIES_AS_FED);
+    setClients(INITIAL_CLIENTS);
+    localStorage.removeItem(STORAGE_KEY);
+    flash("Données par défaut restaurées (mode Gratuit).");
+  };
+
+  const navItems = [
+    { id: "ration" as const, label: t.navRation, shortLabel: t.navRation, icon: Calculator },
+    { id: "animal" as const, label: t.navConfig, shortLabel: t.navConfigShort, icon: Milk },
+    { id: "ingredients" as const, label: t.navPrices, shortLabel: t.navPricesShort, icon: Wheat },
+    ...(canAccessAdmin
+      ? [
+          {
+            id: "admin" as const,
+            label: isDev ? t.navAdminDev : `${t.navAdmin} (${pendingCount})`,
+            shortLabel: t.navAdmin,
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
+    { id: "report" as const, label: t.navReport, shortLabel: t.navReportShort, icon: FileText },
+  ];
+
+  if (IS_PROD_MODE && authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-semibold text-slate-600">
+        Chargement...
+      </div>
+    );
+  }
+
+  if (IS_PROD_MODE && !authUser) {
+    return (
+      <AuthScreen
+        onAuthenticated={loadAuthSession}
+        locale={locale}
+        onChangeLocale={setLocale}
+      />
+    );
+  }
+
+  return (
+    <div dir={LOCALE_META[locale].dir} className="min-h-screen pb-24 lg:pb-8">
+      {/* Bandeau d'aperçu des 3 niveaux (masqué automatiquement en PRODUCTION) */}
+      {!IS_PROD_MODE && (
+        <div className="no-print border-b border-slate-800 bg-slate-900 text-white">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-[11px]">
+            <div className="flex items-center gap-2 text-slate-300">
+              <span className="font-semibold text-[#9ee146]">{t.demoBanner}</span>
+              <span className="hidden sm:inline">{t.demoBannerSub}</span>
+            </div>
+            <div className="inline-flex rounded-lg bg-slate-800 p-0.5 font-bold">
+              {(
+                [
+                  { id: "free", label: t.roleFree },
+                  { id: "pro", label: t.rolePro },
+                  { id: "dev", label: t.roleDev },
+                ] as const
+              ).map((r) => (
+                <button
+                  key={r.id}
+                  onClick={() => setTier(r.id)}
+                  className={`rounded-md px-2.5 py-0.5 transition ${
+                    tier === r.id ? "bg-[#77bc1f] text-slate-950" : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Header NutriRum by ADICALES */}
+      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <img
+              src="/images/adicales-logo.png"
+              alt="Sarl Adicales Algerie"
+              className="h-9 w-auto shrink-0 object-contain sm:h-10"
+            />
+            <div className="hidden h-7 w-px bg-slate-200 sm:block" />
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-extrabold tracking-tight text-slate-900">
+                NutriRum <span className="text-brand-700">by ADICALES</span>
+              </h1>
+              <div className="flex items-center gap-1.5 text-[10px] font-semibold">
+                <span className="rounded bg-brand-50 px-1.5 py-0.5 text-brand-800 ring-1 ring-brand-200">
+                  {effectiveStandard}
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 ring-1 ${
+                    isFree
+                      ? "bg-amber-50 text-amber-800 ring-amber-200"
+                      : isDev
+                        ? "bg-slate-900 text-[#9ee146] ring-slate-700"
+                        : "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                  }`}
+                >
+                  {isFree ? t.badgeFree : isDev ? t.badgeSuperAdmin : t.badgePro}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <nav className="hidden items-center gap-1 rounded-xl bg-slate-100 p-1 lg:flex">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                    active ? "bg-white text-brand-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Sélecteur de langue FR | عربي | EN */}
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+              {(["fr", "ar", "en"] as const).map((l) => (
+                <button
+                  key={l}
+                  onClick={() => setLocale(l)}
+                  className={`rounded-md px-1.5 py-1 transition ${
+                    locale === l ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                  title={LOCALE_META[l].label}
+                >
+                  {LOCALE_META[l].short}
+                </button>
+              ))}
+            </div>
+
+            {isFree ? (
+              <button
+                onClick={() => setShowUpgradeModal(true)}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#77bc1f] px-2.5 py-1.5 text-xs font-extrabold text-slate-950 shadow-sm hover:opacity-90"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{t.upgradeBtn}</span>
+              </button>
+            ) : (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+                {(["INRA", "FEDNA"] as const).map((std) => (
+                  <button
+                    key={std}
+                    onClick={() => {
+                      setStandard(std);
+                      flash(`Norme de calcul : ${std}.`);
+                    }}
+                    className={`rounded-md px-2 py-1 transition ${
+                      standard === std ? "bg-brand-700 text-white shadow-sm" : "text-slate-600"
+                    }`}
+                  >
+                    {std}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {IS_PROD_MODE && authUser ? (
+              <button
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                title={`Déconnexion (${authUser.email})`}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden xl:inline">Quitter</span>
+              </button>
+            ) : (
+              <button
+                onClick={handleResetDemo}
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+                title="Réinitialiser"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 pt-5">
+        {statusMessage && (
+          <div className="no-print mb-4 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-xs font-medium text-brand-900">
+            {statusMessage}
+          </div>
+        )}
+
+        {/* KPI Bar */}
+        {tab === "ration" && (
+          <div className="grid grid-cols-2 gap-3 pb-5 lg:grid-cols-4">
+            <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-700 to-brand-800 p-4 text-white shadow-sm">
+              <div className="text-[11px] font-medium text-brand-100">{t.kpiCostHead}</div>
+              <div className="mt-1 text-xl font-extrabold tabular-nums sm:text-2xl">
+                {formatDA(evaluation.costPerHeadDay, 2, locale)}
+              </div>
+              <div className="mt-1 text-[11px] text-brand-100">
+                {t.kpiBatch} ({effectiveProfile.headCount}) : {formatDA(evaluation.costPerBatchDay, 0, locale)}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-[11px] font-medium text-slate-500">{t.kpiCostMilk}</div>
+              <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
+                {evaluation.costPerLiterMilk !== null
+                  ? `${formatNum(evaluation.costPerLiterMilk, 2, locale)} ${unitDA(locale)}/${unitL(locale)}`
+                  : "—"}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500">
+                {t.kpiProduction} : {effectiveProfile.milkYieldL} {unitL(locale)}/{unitDay(locale)} · {effectiveStandard}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-[11px] font-medium text-slate-500">{t.kpiIntake}</div>
+              <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
+                {formatNum(evaluation.totalAsFedKg, 2, locale)} {unitKg(locale)}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500">
+                {t.kpiCalcEngine} : <strong className="text-slate-700">{formatNum(evaluation.totalDmKg, 2, locale)} {t.colDmKg}</strong>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="text-[11px] font-medium text-slate-500">
+                {effectiveStandard === "FEDNA" ? t.kpiBalanceFedna : t.kpiBalance}
+              </div>
+              <div className="mt-1 text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">
+                {effectiveStandard === "FEDNA"
+                  ? `FND ${formatNum(evaluation.ndfPctDm, 1)}% · FAD ${formatNum(evaluation.adfPctDm, 1)}%`
+                  : `CB ${formatNum(evaluation.cbPctDm, 1)}% · Am ${formatNum(evaluation.starchPctDm, 1)}%`}
+              </div>
+              <div className="mt-1 text-[11px] text-slate-500">
+                {t.kpiForages} : {formatNum(evaluation.foragePctDm, 1)}% · Ca/P : {evaluation.caPRatio ?? "—"}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ONGLET 1 : RATION */}
+        {tab === "ration" && (
+          <div className="grid gap-5 lg:grid-cols-12">
+            <section className="space-y-4 lg:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+                <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                  <button
+                    onClick={() => setMode("manual")}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      mode === "manual" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600"
+                    }`}
+                  >
+                    {t.modeManual}
+                  </button>
+                  <button
+                    onClick={() => setMode("optimize")}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      mode === "optimize" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600"
+                    }`}
+                  >
+                    {t.modeOptimize}
+                  </button>
+                </div>
+
+                {mode === "optimize" && (
+                  <button
+                    onClick={handleRunOptimize}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-800"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {t.btnOptimize} ({effectiveStandard} / {unitDA(locale)})
+                  </button>
+                )}
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                      <tr>
+                        <th className="px-3 py-2.5 text-start font-semibold">{t.colIngredient}</th>
+                        <th className="hidden px-2 py-2.5 text-end font-semibold sm:table-cell">{t.colDmPct}</th>
+                        <th className="px-2 py-2.5 text-end font-semibold">{t.colPriceKg}</th>
+                        {mode === "manual" ? (
+                          <>
+                            <th className="px-3 py-2.5 text-end font-semibold">{t.colAsFed}</th>
+                            <th className="px-2 py-2.5 text-end font-semibold">{t.colDmKg}</th>
+                            <th className="hidden px-3 py-2.5 text-end font-semibold sm:table-cell">{t.colCostDay}</th>
+                          </>
+                        ) : (
+                          <>
+                            <th className="px-2 py-2.5 text-center font-semibold">{t.colActive}</th>
+                            <th className="px-2 py-2.5 text-end font-semibold">{t.colMin}</th>
+                            <th className="px-2 py-2.5 text-end font-semibold">{t.colMax}</th>
+                            <th className="px-2 py-2.5 text-end font-semibold">{t.colResult}</th>
+                          </>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {visibleIngredients.map((ing) => {
+                        const qty = effectiveQuantities[ing.code] ?? 0;
+                        const dm = asFedToDm(qty, ing.dmPct);
+                        const c = constraints[ing.code] ?? {
+                          enabled: true,
+                          minValue: "",
+                          maxValue: ing.defaultMaxAsFedKg ? String(ing.defaultMaxAsFedKg) : "",
+                          unit: "kg_as_fed",
+                        };
+
+                        return (
+                          <tr key={ing.id} className={qty > 0 ? "bg-emerald-50/30" : ""}>
+                            <td className="px-3 py-2">
+                              <div className="font-semibold text-slate-900">
+                                {translateIngredientName(ing.code, ing.name, locale)}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {translateCategory(ing.category, locale)} · {ing.dmPct}% MS
+                              </div>
+                            </td>
+                            <td className="hidden px-2 py-2 text-right tabular-nums text-slate-500 sm:table-cell">
+                              {ing.dmPct}%
+                            </td>
+                            <td className="px-2 py-2 text-end tabular-nums text-slate-600">
+                              {formatNum(ing.priceDzdKg, 0, locale)} {unitDA(locale)}
+                            </td>
+
+                            {mode === "manual" ? (
+                              <>
+                                <td className="px-3 py-2 text-right">
+                                  <input
+                                    type="number" step="0.05" min="0"
+                                    value={qty === 0 ? "" : qty}
+                                    placeholder="0"
+                                    onChange={(e) => handleQtyChange(ing.code, e.target.value)}
+                                    className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right font-bold tabular-nums text-slate-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                                  />
+                                </td>
+                                <td className="px-2 py-2 text-right font-medium tabular-nums text-slate-700">
+                                  {formatNum(dm)}
+                                </td>
+                                <td className="hidden px-3 py-2 text-end tabular-nums text-slate-600 sm:table-cell">
+                                  {formatDA(qty * ing.priceDzdKg, 1, locale)}
+                                </td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="px-2 py-2 text-center">
+                                  <input
+                                    type="checkbox" checked={c.enabled}
+                                    onChange={(e) =>
+                                      setConstraints((prev) => ({
+                                        ...prev,
+                                        [ing.code]: { ...c, enabled: e.target.checked },
+                                      }))
+                                    }
+                                    className="h-4 w-4 accent-brand-700"
+                                  />
+                                </td>
+                                <td className="px-2 py-2 text-right">
+                                  <input
+                                    type="number" step="0.1" min="0" value={c.minValue} placeholder="0"
+                                    onChange={(e) =>
+                                      setConstraints((prev) => ({
+                                        ...prev,
+                                        [ing.code]: { ...c, minValue: e.target.value },
+                                      }))
+                                    }
+                                    className="w-16 rounded-lg border border-slate-300 px-1.5 py-1 text-right tabular-nums"
+                                  />
+                                </td>
+                                <td className="px-2 py-2 text-right">
+                                  <input
+                                    type="number" step="0.1" min="0" value={c.maxValue} placeholder="auto"
+                                    onChange={(e) =>
+                                      setConstraints((prev) => ({
+                                        ...prev,
+                                        [ing.code]: { ...c, maxValue: e.target.value },
+                                      }))
+                                    }
+                                    className="w-16 rounded-lg border border-slate-300 px-1.5 py-1 text-right tabular-nums"
+                                  />
+                                </td>
+                                <td className="px-2 py-2 text-end font-bold tabular-nums text-brand-800">
+                                  {qty > 0 ? `${formatNum(qty, 2, locale)} ${unitKg(locale)}` : "—"}
+                                </td>
+                              </>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Bandeau d'incitation PRO sur les ingrédients masqués */}
+                {isFree && lockedIngredientsCount > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 bg-amber-50 px-4 py-3 text-xs">
+                    <div className="flex items-center gap-2 text-amber-900">
+                      <Lock className="h-4 w-4 shrink-0 text-amber-600" />
+                      <span>
+                        <strong>{lockedIngredientsCount}</strong> {t.lockedIngredientsMsg} <strong>PRO</strong>.
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setShowUpgradeModal(true)}
+                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                    >
+                      {t.unlockAll}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <aside className="space-y-4 lg:col-span-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {t.coverageTitle} {requirements.standard}
+                  </h2>
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {effectiveProfile.headCount} {t.heads}
+                  </span>
+                </div>
+                <div className="space-y-3">
+                  <CoverageGauge
+                    label={requirements.energyUnit}
+                    pct={evaluation.coveragePct[requirements.energyUnit]}
+                    detail={`${evaluation.energySupply} / ${requirements.energyNeed}`}
+                  />
+                  <CoverageGauge
+                    label={requirements.proteinPrimaryLabel}
+                    pct={evaluation.coveragePct[requirements.proteinPrimaryLabel]}
+                    detail={`${evaluation.proteinPrimarySupplyG} / ${requirements.proteinPrimaryNeedG} g`}
+                  />
+                  <CoverageGauge
+                    label={requirements.proteinSecondaryLabel}
+                    pct={evaluation.coveragePct[requirements.proteinSecondaryLabel]}
+                    detail={`${evaluation.proteinSecondarySupplyG} / ${requirements.proteinSecondaryNeedG} g`}
+                  />
+                  <CoverageGauge
+                    label="Calcium (Ca)"
+                    pct={evaluation.coveragePct.Ca}
+                    detail={`${evaluation.caSupplyG} / ${requirements.caNeedG} g`}
+                  />
+                  <CoverageGauge
+                    label="Phosphore (P)"
+                    pct={evaluation.coveragePct.P}
+                    detail={`${evaluation.pSupplyG} / ${requirements.pNeedG} g`}
+                  />
+                  <CoverageGauge
+                    label={`${t.intakeCap} (${requirements.intakeUnit})`}
+                    pct={evaluation.coveragePct[requirements.intakeUnit]}
+                    detail={`${evaluation.intakeEffective} / ${requirements.maxIntake}`}
+                    isLimit
+                  />
+                </div>
+              </div>
+
+              <AlertBanner alerts={evaluation.alerts} locale={locale} />
+
+              <button
+                onClick={() => setTab("report")}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-sm hover:bg-slate-800"
+              >
+                <FileText className="h-4 w-4" />
+                {isFree ? t.btnPreviewPdfTest : t.btnGeneratePdf}
+              </button>
+            </aside>
+          </div>
+        )}
+
+        {/* ONGLET 2 : CONFIG & LOT */}
+        {tab === "animal" && (
+          <div className="grid gap-5 lg:grid-cols-12">
+            <section className="space-y-5 lg:col-span-7">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 className="mb-3 text-sm font-bold text-slate-900">
+                  {t.configStdTitle}
+                </h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setStandard("INRA")}
+                    className={`rounded-xl border-2 p-3.5 text-start transition ${
+                      effectiveStandard === "INRA"
+                        ? "border-brand-700 bg-brand-50/70"
+                        : "border-slate-200"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-extrabold text-slate-900">INRA (France)</span>
+                      {effectiveStandard === "INRA" && (
+                        <span className="rounded-full bg-brand-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                          {t.active}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">{t.inraDesc}</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => (isFree ? setShowUpgradeModal(true) : setStandard("FEDNA"))}
+                    className={`rounded-xl border-2 p-3.5 text-start transition ${
+                      effectiveStandard === "FEDNA"
+                        ? "border-brand-700 bg-brand-50/70"
+                        : isFree
+                          ? "border-dashed border-amber-300 bg-amber-50/40"
+                          : "border-slate-200"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-extrabold text-slate-900">FEDNA (Espagne)</span>
+                      {isFree ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          <Lock className="h-3 w-3" /> PRO
+                        </span>
+                      ) : (
+                        effectiveStandard === "FEDNA" && (
+                          <span className="rounded-full bg-brand-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                            {t.active}
+                          </span>
+                        )
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-600">{t.fednaDesc}</p>
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900">{t.animalProfileTitle}</h2>
+                  {isFree && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">
+                      <Lock className="h-3 w-3" /> {t.limitedFreeMode}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="text-xs font-semibold text-slate-700">
+                    {t.labelCompany} {isFree && <span className="text-amber-600">· PRO</span>}
+                    <input
+                      disabled={isFree}
+                      value={isFree ? "" : companyName}
+                      placeholder={isFree ? t.reservedPro : t.companyPlaceholder}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {t.labelFarm}
+                    <input
+                      value={profile.farmName}
+                      onChange={(e) => setProfile({ ...profile, farmName: e.target.value })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {t.labelSpecies} {isFree && <span className="text-amber-600">· {t.dairyOnlyFree}</span>}
+                    <select
+                      disabled={isFree}
+                      value={effectiveProfile.species}
+                      onChange={(e) => setProfile({ ...profile, species: e.target.value as Species })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100"
+                    >
+                      <option value="dairy_cattle">{t.speciesDairy}</option>
+                      <option value="beef_cattle">{t.speciesBeef} (PRO)</option>
+                      <option value="sheep">{t.speciesSheep} (PRO)</option>
+                      <option value="goat">{t.speciesGoat} (PRO)</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {t.labelHeadCount} {isFree && <span className="text-amber-600">· {t.maxHeadsFree}</span>}
+                    <input
+                      type="number"
+                      min={1}
+                      max={isFree ? FREE_MAX_HEAD_COUNT : undefined}
+                      value={effectiveProfile.headCount}
+                      onChange={(e) => {
+                        const raw = Math.max(1, Number(e.target.value));
+                        setProfile({
+                          ...profile,
+                          headCount: isFree ? Math.min(FREE_MAX_HEAD_COUNT, raw) : raw,
+                        });
+                      }}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {t.labelWeight}
+                    <input
+                      type="number" min={20}
+                      value={profile.liveWeightKg}
+                      onChange={(e) => setProfile({ ...profile, liveWeightKg: Math.max(20, Number(e.target.value)) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {t.labelMilk}
+                    <input
+                      type="number" step="0.5" min={0}
+                      value={profile.milkYieldL}
+                      onChange={(e) => setProfile({ ...profile, milkYieldL: Math.max(0, Number(e.target.value)) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    TB (g/L) {isFree && <span className="text-amber-600">· PRO</span>}
+                    <input
+                      disabled={isFree} type="number" step="0.5" value={profile.fatGL}
+                      onChange={(e) => setProfile({ ...profile, fatGL: Math.max(0, Number(e.target.value)) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums disabled:bg-slate-100"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    TP (g/L) {isFree && <span className="text-amber-600">· PRO</span>}
+                    <input
+                      disabled={isFree} type="number" step="0.5" value={profile.proteinGL}
+                      onChange={(e) => setProfile({ ...profile, proteinGL: Math.max(0, Number(e.target.value)) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums disabled:bg-slate-100"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {t.labelStage} {isFree && <span className="text-amber-600">· PRO</span>}
+                    <select
+                      disabled={isFree} value={profile.lactationStage}
+                      onChange={(e) => setProfile({ ...profile, lactationStage: e.target.value as LactationStage })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100"
+                    >
+                      <option value="early">{t.stageEarly}</option>
+                      <option value="mid">{t.stageMid}</option>
+                      <option value="late">{t.stageLate}</option>
+                      <option value="dry">{t.stageDry}</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {t.labelHousing} {isFree && <span className="text-amber-600">· PRO</span>}
+                    <select
+                      disabled={isFree} value={String(profile.activityFactor)}
+                      onChange={(e) => setProfile({ ...profile, activityFactor: parseFloat(e.target.value) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100"
+                    >
+                      <option value="1">{t.housingTied}</option>
+                      <option value="1.1">{t.housingFree}</option>
+                      <option value="1.2">{t.housingPasture}</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            </section>
+
+            <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
+              <h2 className="mb-3 text-sm font-bold text-slate-900">
+                {t.dailyNeeds} ({requirements.standard})
+              </h2>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl bg-brand-50 p-3">
+                  <div className="text-brand-700">{t.energy} ({requirements.energyUnit})</div>
+                  <div className="mt-1 text-xl font-extrabold text-brand-900 tabular-nums">
+                    {requirements.energyNeed}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <div className="text-slate-500">{requirements.proteinPrimaryLabel}</div>
+                  <div className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
+                    {requirements.proteinPrimaryNeedG} g
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <div className="text-slate-500">{requirements.proteinSecondaryLabel}</div>
+                  <div className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
+                    {requirements.proteinSecondaryNeedG} g
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <div className="text-slate-500">Ca / P</div>
+                  <div className="mt-1 text-base font-extrabold text-slate-900 tabular-nums">
+                    {requirements.caNeedG} / {requirements.pNeedG} g
+                  </div>
+                </div>
+                <div className="col-span-2 rounded-xl border border-slate-200 p-3">
+                  <div className="text-slate-500">{t.maxIntakeLabel}</div>
+                  <div className="mt-1 text-xl font-extrabold text-slate-900 tabular-nums">
+                    {requirements.maxIntake} {requirements.intakeUnit} / jour
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {/* ONGLET 3 : PRIX EN MASSE (DZD) */}
+        {tab === "ingredients" && (
+          <div className="space-y-5">
+            {!isFree ? (
+              <form
+                onSubmit={handleCreateIngredient}
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <h2 className="mb-3 text-sm font-bold text-slate-900">
+                  {t.addCustomTitle}
+                </h2>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                  <input
+                    required placeholder={t.customNamePlaceholder} value={newIngName}
+                    onChange={(e) => setNewIngName(e.target.value)}
+                    className="col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                  <select
+                    value={newIngCat} onChange={(e) => setNewIngCat(e.target.value as IngredientCategory)}
+                    className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                  >
+                    <option value="forage">{translateCategory("forage", locale)}</option>
+                    <option value="concentrate">{translateCategory("concentrate", locale)}</option>
+                    <option value="byproduct">{translateCategory("byproduct", locale)}</option>
+                    <option value="mineral_cmv">{translateCategory("mineral_cmv", locale)}</option>
+                  </select>
+                  <input
+                    type="number" step="0.5" placeholder={t.colDmPct} value={newIngDm}
+                    onChange={(e) => setNewIngDm(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                  />
+                  <input
+                    type="number" step="0.01" placeholder="UFL" value={newIngUfl}
+                    onChange={(e) => setNewIngUfl(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                  />
+                  <input
+                    type="number" placeholder={t.colPriceKg} value={newIngPrice}
+                    onChange={(e) => setNewIngPrice(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-1 rounded-lg bg-brand-700 px-3 py-2 text-xs font-bold text-white hover:bg-brand-800"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {t.btnAdd}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 text-amber-600" />
+                  <span>
+                    {t.customLockedMsg} <strong>PRO</strong>.
+                  </span>
+                </div>
+                <button
+                  onClick={() => setShowUpgradeModal(true)}
+                  className="rounded-lg bg-slate-900 px-3 py-1.5 font-bold text-white"
+                >
+                  {t.upgradeBtn}
+                </button>
+              </div>
+            )}
+
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">{t.bulkPricesTitle}</h2>
+                  <p className="text-xs text-slate-500">{t.bulkPricesSub}</p>
+                </div>
+                <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                  {(
+                    [
+                      { id: "kg", label: t.unitKg },
+                      { id: "quintal", label: t.unitQuintal },
+                      { id: "ton", label: t.unitTon },
+                    ] as const
+                  ).map((u) => (
+                    <button
+                      key={u.id}
+                      onClick={() => setBulkPriceUnit(u.id)}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        bulkPriceUnit === u.id ? "bg-white text-brand-800 shadow-sm" : "text-slate-600"
+                      }`}
+                    >
+                      {u.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2.5 text-start font-semibold">{t.colIngredient}</th>
+                      <th className="px-2 py-2.5 text-end font-semibold">{t.colDmPct}</th>
+                      <th className="px-2 py-2.5 text-end font-semibold">
+                        {effectiveStandard === "FEDNA" ? "ENl" : "UFL"}
+                      </th>
+                      <th className="px-3 py-2.5 text-end font-semibold">
+                        {bulkPriceUnit === "kg" ? t.unitKg : bulkPriceUnit === "quintal" ? t.unitQuintal : t.unitTon}
+                      </th>
+                      {!isFree && <th className="px-3 py-2.5 text-end font-semibold">{t.colActions}</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {visibleIngredients.map((ing) => (
+                      <tr key={ing.id}>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-slate-900">
+                            {translateIngredientName(ing.code, ing.name, locale)}
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            {translateCategory(ing.category, locale)}
+                          </div>
+                        </td>
+                        <td className="px-2 py-2 text-end tabular-nums">{ing.dmPct}%</td>
+                        <td className="px-2 py-2 text-end tabular-nums">
+                          {effectiveStandard === "FEDNA" ? ing.fednaEnlMcal.toFixed(2) : ing.ufl.toFixed(2)}
+                        </td>
+                        <td className="px-3 py-2 text-end">
+                          <input
+                            type="number" min="0" step="1"
+                            value={displayBulkPrice(ing.priceDzdKg)}
+                            onChange={(e) => handleBulkPriceChange(ing.id, e.target.value)}
+                            className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-end font-bold tabular-nums"
+                          />
+                        </td>
+                        {!isFree && (
+                          <td className="px-3 py-2 text-end">
+                            <button
+                              onClick={() => handleDuplicateIngredient(ing)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                            >
+                              <Copy className="h-3 w-3" />
+                              {t.btnDuplicate}
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ONGLET 4 : ADMIN (PRO = nutriments, DEV = nutriments + licences) */}
+        {tab === "admin" && canAccessAdmin && (
+          <div className="space-y-6">
+            {isDev && (
+              <DevClientsPanel
+                clients={clients}
+                onActivateClient={handleActivateClient}
+                onAddDemoClient={handleAddDemoClient}
+                locale={locale}
+              />
+            )}
+            <AdminNutrientsPanel
+              ingredients={ingredients}
+              onUpdateIngredient={handleUpdateIngredient}
+              onVerifyAll={handleVerifyAll}
+              locale={locale}
+            />
+          </div>
+        )}
+
+        {/* ONGLET 5 : RAPPORT PDF */}
+        {tab === "report" && (
+          <RationReportView
+            profile={effectiveProfile}
+            requirements={requirements}
+            evaluation={evaluation}
+            companyName={isFree ? "" : companyName}
+            rationName={rationName}
+            isFreeTrial={isFree}
+            onRequestUpgrade={() => setShowUpgradeModal(true)}
+            locale={locale}
+          />
+        )}
+      </main>
+
+      {/* Modal d'activation par code d'abonnement */}
+      {showUpgradeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#77bc1f]/20 text-brand-800">
+                  <KeyRound className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    {t.upgradeTitle}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">Sarl Adicales Algerie</p>
+                </div>
+              </div>
+              <button onClick={() => setShowUpgradeModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <ul className="mt-4 space-y-1.5 rounded-xl bg-brand-50 p-3 text-xs text-brand-900">
+              <li>✓ Accès aux <strong>15+ matières premières</strong> &amp; aliments personnalisés</li>
+              <li>✓ Normes <strong>INRA (France) &amp; FEDNA (Espagne)</strong></li>
+              <li>✓ <strong>Toutes espèces</strong> &amp; lots illimités (+ TB/TP/logement)</li>
+              <li>✓ Accès à la page <strong>Admin / Vérification nutriments</strong></li>
+              <li>✓ Rapport PDF client <strong>sans filigrane TEST</strong></li>
+            </ul>
+
+            <form onSubmit={handleRequestActivation} className="mt-4 space-y-3">
+              <p className="text-xs text-slate-600">{t.upgradeDesc}</p>
+              <label className="block text-xs font-semibold text-slate-700">
+                {t.upgradeEmailLabel}
+                <input
+                  required
+                  type="email"
+                  value={requestEmail}
+                  onChange={(e) => setRequestEmail(e.target.value)}
+                  placeholder="ex: contact@votre-ferme.dz"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
+                />
+              </label>
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-brand-700 py-2.5 text-xs font-bold text-white hover:bg-brand-800"
+              >
+                {t.upgradeSubmit}
+              </button>
+              <p className="text-center text-[10px] text-slate-500">
+                Contact : www.adicales.com — Démo : retrouvez la demande dans la vue <strong>Développeur → Admin / Dev</strong>.
+              </p>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Navigation basse mobile */}
+      <nav
+        className={`no-print fixed bottom-0 left-0 right-0 z-40 grid border-t border-slate-200 bg-white py-1.5 shadow-lg lg:hidden ${
+          canAccessAdmin ? "grid-cols-5" : "grid-cols-4"
+        }`}
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setTab(item.id)}
+              className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold ${
+                active ? "text-brand-700" : "text-slate-500"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              {item.shortLabel}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

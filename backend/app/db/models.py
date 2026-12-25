@@ -66,6 +66,10 @@ class User(Base):
     role: Mapped[str] = mapped_column(user_role_enum, nullable=False, default="nutritionist")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_login_ip: Mapped[Optional[str]] = mapped_column(String(64))
+    last_latitude: Mapped[Optional[Decimal]] = mapped_column(Numeric(9, 6))
+    last_longitude: Mapped[Optional[Decimal]] = mapped_column(Numeric(9, 6))
+    last_location_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     total_active_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -76,6 +80,9 @@ class UserLoginEvent(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    ip_address: Mapped[Optional[str]] = mapped_column(String(64))
+    latitude: Mapped[Optional[Decimal]] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Optional[Decimal]] = mapped_column(Numeric(9, 6))
     logged_in_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

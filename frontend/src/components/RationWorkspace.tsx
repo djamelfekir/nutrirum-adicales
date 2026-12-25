@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
+  BookmarkPlus,
   Calculator,
   Copy,
   Download,
+  Edit3,
   FileText,
   KeyRound,
   Lock,
@@ -17,6 +19,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Trash2,
   Truck,
   Upload,
   Wheat,
@@ -68,6 +71,7 @@ import {
   adminListTenantsApi,
   fetchMeApi,
   heartbeatApi,
+  updateLocationApi,
 } from "@/lib/api-client";
 
 const TOKEN_STORAGE_KEY = "nutrirum_auth_token";
@@ -75,7 +79,7 @@ const TOKEN_STORAGE_KEY = "nutrirum_auth_token";
 type TabId = "ration" | "animal" | "ingredients" | "field" | "admin" | "report";
 type CalcMode = "manual" | "optimize";
 
-const STORAGE_KEY = "nutrirum_adicales_state_v6";
+const STORAGE_KEY = "nutrirum_adicales_state_v7";
 
 // Ingrédients essentiels accessibles en version GRATUITE (les autres sont réservés PRO)
 const FREE_INGREDIENT_CODES = new Set([
@@ -97,6 +101,9 @@ const INITIAL_CLIENTS: ClientAccountRecord[] = [
     plan: "free",
     startedAt: "25/12/2026",
     lastLoginAt: "25/12/2026 22:00",
+    lastLoginIp: "105.102.44.18",
+    lastLatitude: 36.7525,
+    lastLongitude: 3.042,
     totalActiveSeconds: 2520,
     loginsLast30d: 4,
     createdAt: "25/12/2026",
@@ -110,6 +117,9 @@ const INITIAL_CLIENTS: ClientAccountRecord[] = [
     startedAt: "10/12/2026",
     expiresAt: "10/12/2027",
     lastLoginAt: "25/12/2026 16:42",
+    lastLoginIp: "41.107.18.92",
+    lastLatitude: 36.1911,
+    lastLongitude: 5.4137,
     totalActiveSeconds: 19440,
     loginsLast30d: 28,
     createdAt: "10/12/2026",
@@ -122,6 +132,7 @@ const INITIAL_CLIENTS: ClientAccountRecord[] = [
     plan: "free",
     startedAt: "24/12/2026",
     lastLoginAt: "24/12/2026 09:15",
+    lastLoginIp: "154.121.63.7",
     totalActiveSeconds: 5100,
     loginsLast30d: 7,
     activationRequested: true,
@@ -159,6 +170,7 @@ export function RationWorkspace() {
   const [darkMode, setDarkMode] = useState(false);
   const [baseline, setBaseline] = useState<SavedRationSnapshot | null>(null);
   const [history, setHistory] = useState<SavedRationSnapshot[]>([]);
+  const [quickSaveName, setQuickSaveName] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [requestEmail, setRequestEmail] = useState("client@ferme-dz.com");
@@ -200,6 +212,9 @@ export function RationWorkspace() {
                 hour: "2-digit", minute: "2-digit",
               })
             : undefined,
+          lastLoginIp: r.last_login_ip || undefined,
+          lastLatitude: r.last_latitude ?? undefined,
+          lastLongitude: r.last_longitude ?? undefined,
           totalActiveSeconds: r.total_active_seconds ?? 0,
           loginsLast30d: r.logins_last_30d ?? 0,
           createdAt: new Date(r.created_at).toLocaleDateString("fr-DZ"),
@@ -228,7 +243,7 @@ export function RationWorkspace() {
       .finally(() => setAuthLoading(false));
   }, []);
 
-  // Envoi d'un heartbeat toutes les 60 s tant que l'onglet est visible (suivi temps passé)
+  // Envoi d'un heartbeat toutes les 60 s tant que l'onglet est visible (suivi temps passé + IP)
   useEffect(() => {
     if (!IS_PROD_MODE || !authToken) return;
     const id = window.setInterval(() => {
@@ -237,6 +252,22 @@ export function RationWorkspace() {
       }
     }, 60_000);
     return () => window.clearInterval(id);
+  }, [authToken]);
+
+  // Demande discrète de position GPS (mobile/PC) — ne bloque jamais si refusée
+  useEffect(() => {
+    if (!IS_PROD_MODE || !authToken || typeof navigator === "undefined" || !navigator.geolocation) {
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        updateLocationApi(authToken, pos.coords.latitude, pos.coords.longitude).catch(() => {});
+      },
+      () => {
+        // Refus ou GPS indisponible : ignoré silencieusement
+      },
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 5 * 60 * 1000 }
+    );
   }, [authToken]);
 
   const handleLogout = () => {
@@ -1029,6 +1060,46 @@ export function RationWorkspace() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const label =
+                        quickSaveName.trim() ||
+                        `${rationName} (${new Date().toLocaleDateString("fr-DZ")})`;
+                      handleSaveToHistory(label);
+                      setQuickSaveName("");
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={quickSaveName}
+                      onChange={(e) => setQuickSaveName(e.target.value)}
+                      placeholder={
+                        locale === "ar"
+                          ? "اسم العليقة للحفظ..."
+                          : locale === "es"
+                            ? "Nombre de ración..."
+                            : locale === "en"
+                              ? "Ration name..."
+                              : "Nom de la ration..."
+                      }
+                      className="w-36 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs focus:border-brand-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 sm:w-44"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:bg-[#77bc1f] dark:text-slate-950"
+                    >
+                      <BookmarkPlus className="h-3.5 w-3.5" />
+                      {locale === "ar"
+                        ? "حفظ"
+                        : locale === "es"
+                          ? "Guardar"
+                          : locale === "en"
+                            ? "Save"
+                            : "Enregistrer"}
+                    </button>
+                  </form>
                   <button
                     onClick={handleSaveBaseline}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
@@ -1265,6 +1336,99 @@ export function RationWorkspace() {
             {/* Graphiques coût & ratio fourrages/concentrés */}
             <div className="lg:col-span-12">
               <RationCharts evaluation={evaluation} locale={locale} />
+            </div>
+
+            {/* Mes rations enregistrées (accès direct) */}
+            <div className="lg:col-span-12">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {locale === "ar"
+                      ? `علائقي المحفوظة (${history.length})`
+                      : locale === "es"
+                        ? `Mis raciones guardadas (${history.length})`
+                        : locale === "en"
+                          ? `My saved rations (${history.length})`
+                          : `Mes rations enregistrées (${history.length})`}
+                  </h3>
+                  <span className="text-[11px] text-slate-500">
+                    {locale === "ar"
+                      ? "احفظ أي عليقة باسم تختاره للرجوع إليها لاحقاً"
+                      : locale === "es"
+                        ? "Guarde cualquier ración con su propio nombre para consultarla luego"
+                        : locale === "en"
+                          ? "Save any ration with a custom name to reload it anytime"
+                          : "Enregistrez vos rations sous le nom de votre choix pour les consulter plus tard"}
+                  </span>
+                </div>
+
+                {history.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700">
+                    {locale === "ar"
+                      ? "لا توجد علائق محفوظة بعد. اكتب اسماً أعلى الجدول ثم اضغط «حفظ»."
+                      : locale === "es"
+                        ? "Aún no hay raciones guardadas. Escriba un nombre arriba y pulse «Guardar»."
+                        : locale === "en"
+                          ? "No saved rations yet. Type a name above the table and click Save."
+                          : "Aucune ration enregistrée. Saisissez un nom au-dessus du tableau puis cliquez « Enregistrer »."}
+                  </div>
+                ) : (
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {history.map((snap) => (
+                      <div
+                        key={snap.id}
+                        className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-700 dark:bg-slate-800/70"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-bold text-slate-900 dark:text-white">{snap.name}</span>
+                            <span className="shrink-0 rounded bg-brand-100 px-1.5 py-0.5 text-[10px] font-bold text-brand-800">
+                              {snap.standard}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                            {snap.savedAt} · {formatDA(snap.costPerHeadDay, 2, locale)} /{" "}
+                            {locale === "ar" ? "رأس" : "t."}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleLoadFromHistory(snap)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-brand-700 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-brand-800"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            {locale === "ar" ? "تحميل" : locale === "es" ? "Cargar" : locale === "en" ? "Load" : "Charger"}
+                          </button>
+                          <button
+                            onClick={() => {
+                              const nextName = window.prompt(
+                                locale === "ar" ? "الاسم الجديد:" : "Nouveau nom :",
+                                snap.name
+                              );
+                              if (nextName && nextName.trim()) {
+                                setHistory((prev) =>
+                                  prev.map((h) => (h.id === snap.id ? { ...h, name: nextName.trim() } : h))
+                                );
+                              }
+                            }}
+                            className="rounded-lg border border-slate-300 bg-white p-1 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300"
+                            title="Renommer"
+                          >
+                            <Edit3 className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => setHistory((prev) => prev.filter((h) => h.id !== snap.id))}
+                            className="rounded-lg border border-slate-300 bg-white p-1 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-600 dark:bg-slate-900"
+                            title="Supprimer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}

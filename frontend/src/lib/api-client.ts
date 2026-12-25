@@ -17,6 +17,9 @@ export interface AuthMeResponse {
   started_at: string | null;
   expires_at: string | null;
   last_login_at: string | null;
+  last_login_ip: string | null;
+  last_latitude: number | null;
+  last_longitude: number | null;
   total_active_seconds: number;
 }
 
@@ -30,6 +33,10 @@ export interface ApiTenantRow {
   started_at: string | null;
   expires_at: string | null;
   last_login_at: string | null;
+  last_login_ip: string | null;
+  last_latitude: number | null;
+  last_longitude: number | null;
+  last_location_at: string | null;
   total_active_seconds: number;
   logins_last_30d: number;
   created_at: string;
@@ -81,6 +88,18 @@ export async function fetchMeApi(token: string): Promise<AuthMeResponse> {
 
 export async function heartbeatApi(token: string, seconds = 60): Promise<{ total_active_seconds: number }> {
   return apiRequest("/auth/heartbeat", { method: "POST", body: JSON.stringify({ seconds }) }, token);
+}
+
+export async function updateLocationApi(
+  token: string,
+  latitude: number,
+  longitude: number
+): Promise<{ saved: boolean }> {
+  return apiRequest(
+    "/auth/location",
+    { method: "POST", body: JSON.stringify({ latitude, longitude }) },
+    token
+  );
 }
 
 export async function adminListTenantsApi(token: string): Promise<ApiTenantRow[]> {

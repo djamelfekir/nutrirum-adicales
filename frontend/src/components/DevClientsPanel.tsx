@@ -7,6 +7,7 @@ import {
   Clock,
   Copy,
   Mail,
+  MapPin,
   Plus,
   Search,
   ShieldOff,
@@ -183,9 +184,11 @@ export function DevClientsPanel({
               <th className="px-2 py-2.5 text-left">Email</th>
               <th className="px-2 py-2.5 text-center">{locale === "ar" ? "الاشتراك" : "Plan"}</th>
               <th className="px-2 py-2.5 text-center">{locale === "ar" ? "بداية / نهاية" : locale === "en" ? "Start / End" : "Début / Fin"}</th>
-              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "آخر دخول" : locale === "en" ? "Last login" : "Dern. connexion"}</th>
-              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "المدة" : locale === "en" ? "Time spent" : "Temps passé"}</th>
-              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "دخول 30ي" : locale === "en" ? "Logins (30d)" : "Connex. (30j)"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "آخر دخول" : locale === "es" ? "Último acceso" : locale === "en" ? "Last login" : "Dern. connexion"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "IP" : "IP"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "الموقع GPS" : locale === "es" ? "Ubicación GPS" : locale === "en" ? "GPS location" : "Position GPS"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "المدة" : locale === "es" ? "Tiempo" : locale === "en" ? "Time spent" : "Temps passé"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "دخول 30ي" : locale === "es" ? "Accesos 30d" : locale === "en" ? "Logins (30d)" : "Connex. (30j)"}</th>
               <th className="px-3 py-2.5 text-right">{locale === "ar" ? "تفعيل" : "Actions 1 clic"}</th>
             </tr>
           </thead>
@@ -226,6 +229,25 @@ export function DevClientsPanel({
                 </td>
                 <td className="px-2 py-2.5 text-center tabular-nums text-[11px] text-slate-300">
                   {c.lastLoginAt || "—"}
+                </td>
+                <td className="px-2 py-2.5 text-center font-mono text-[10px] text-slate-300">
+                  {c.lastLoginIp || "—"}
+                </td>
+                <td className="px-2 py-2.5 text-center text-[10px]">
+                  {c.lastLatitude !== undefined && c.lastLongitude !== undefined ? (
+                    <a
+                      href={`https://www.google.com/maps?q=${c.lastLatitude},${c.lastLongitude}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 font-mono font-bold text-[#9ee146] hover:bg-emerald-500/25"
+                      title="Ouvrir dans Google Maps"
+                    >
+                      <MapPin className="h-3 w-3 shrink-0" />
+                      {c.lastLatitude.toFixed(4)}, {c.lastLongitude.toFixed(4)}
+                    </a>
+                  ) : (
+                    <span className="text-slate-500">—</span>
+                  )}
                 </td>
                 <td className="px-2 py-2.5 text-center tabular-nums text-[11px] font-semibold text-sky-300">
                   {formatDuration(c.totalActiveSeconds, locale)}

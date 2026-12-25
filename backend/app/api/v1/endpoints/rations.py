@@ -5,7 +5,8 @@ from decimal import Decimal
 from typing import Dict, List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -161,6 +162,31 @@ def list_rations(db: Session = Depends(get_tenant_db)):
         )
         for r in rows
     ]
+
+
+class RenameRationIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=150)
+
+
+@router.patch("/{ration_id}")
+def rename_ration(
+    ration_id: UUID,
+    payload: RenameRationIn,
+    db: Session = Depends(get_tenant_db),
+):
+    ration = db.get(Ration, ration_id)
+    if not ration:
+        raise HTTPException(status_code=404, detail="Ration introuvable")
+    ration.name = payload.name.strip()
+    return {"id": str(ration.id), "name": ration.name}
+
+
+@router.delete("/{ration_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_ration(ration_id: UUID, db: Session = Depends(get_tenant_db)):
+    ration = db.get(Ration, ration_id)
+    if not ration:
+        raise HTTPException(status_code=404, detail="Ration introuvable")
+    db.delete(ration)
 
 
 @router.post("/simulate", response_model=RationResponse)

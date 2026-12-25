@@ -12,6 +12,9 @@ export interface ClientAccountRecord {
   startedAt?: string;
   expiresAt?: string;
   lastLoginAt?: string;
+  lastLoginIp?: string;
+  lastLatitude?: number;
+  lastLongitude?: number;
   totalActiveSeconds?: number;
   loginsLast30d?: number;
   activationRequested?: boolean;

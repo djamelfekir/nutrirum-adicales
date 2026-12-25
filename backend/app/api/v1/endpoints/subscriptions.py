@@ -173,6 +173,8 @@ def admin_list_tenants(
     admin_user_by_tenant: dict[UUID, User] = {}
     total_seconds_by_tenant: dict[UUID, int] = {}
     last_login_by_tenant: dict[UUID, datetime] = {}
+    last_ip_by_tenant: dict[UUID, str] = {}
+    last_coords_by_tenant: dict[UUID, tuple[float | None, float | None, datetime | None]] = {}
 
     for u in users:
         total_seconds_by_tenant[u.tenant_id] = total_seconds_by_tenant.get(u.tenant_id, 0) + int(
@@ -182,6 +184,22 @@ def admin_list_tenants(
             prev = last_login_by_tenant.get(u.tenant_id)
             if prev is None or u.last_login_at > prev:
                 last_login_by_tenant[u.tenant_id] = u.last_login_at
+                if u.last_login_ip:
+                    last_ip_by_tenant[u.tenant_id] = u.last_login_ip
+        elif u.last_login_ip and u.tenant_id not in last_ip_by_tenant:
+            last_ip_by_tenant[u.tenant_id] = u.last_login_ip
+
+        if u.last_latitude is not None and u.last_longitude is not None:
+            prev_c = last_coords_by_tenant.get(u.tenant_id)
+            if prev_c is None or (
+                u.last_location_at and (prev_c[2] is None or u.last_location_at > prev_c[2])
+            ):
+                last_coords_by_tenant[u.tenant_id] = (
+                    float(u.last_latitude),
+                    float(u.last_longitude),
+                    u.last_location_at,
+                )
+
         if u.tenant_id not in admin_user_by_tenant or u.role == "admin":
             admin_user_by_tenant[u.tenant_id] = u
 
@@ -204,6 +222,10 @@ def admin_list_tenants(
             "started_at": t.plan_started_at,
             "expires_at": t.plan_expires_at,
             "last_login_at": last_login_by_tenant.get(t.id),
+            "last_login_ip": last_ip_by_tenant.get(t.id),
+            "last_latitude": last_coords_by_tenant[t.id][0] if t.id in last_coords_by_tenant else None,
+            "last_longitude": last_coords_by_tenant[t.id][1] if t.id in last_coords_by_tenant else None,
+            "last_location_at": last_coords_by_tenant[t.id][2] if t.id in last_coords_by_tenant else None,
             "total_active_seconds": total_seconds_by_tenant.get(t.id, 0),
             "logins_last_30d": logins_30d_by_tenant.get(t.id, 0),
             "created_at": t.created_at,

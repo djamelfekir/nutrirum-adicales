@@ -6,6 +6,11 @@ nutrirum.adicales.com {
 
 www.nutrirum.adicales.com {
     encode gzip zstd
+
+    # Force Android / navigateurs à toujours vérifier les mises à jour de la PWA
+    @sw path /sw.js /manifest.json
+    header @sw Cache-Control "no-cache, no-store, must-revalidate"
+
     reverse_proxy frontend:3000
 }
 

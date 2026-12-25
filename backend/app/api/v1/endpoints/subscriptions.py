@@ -168,7 +168,7 @@ def admin_list_tenants(
 ):
     """Liste tous les clients avec dates d'abonnement et statistiques d'usage (30 jours)."""
     tenants = list(db.scalars(select(Tenant).order_by(Tenant.created_at.desc()).limit(200)).all())
-    users = list(db.scalars(select(User).where(User.role != "super_admin")).all())
+    users = list(db.scalars(select(User)).all())
 
     admin_user_by_tenant: dict[UUID, User] = {}
     total_seconds_by_tenant: dict[UUID, int] = {}
@@ -200,7 +200,7 @@ def admin_list_tenants(
                     u.last_location_at,
                 )
 
-        if u.tenant_id not in admin_user_by_tenant or u.role == "admin":
+        if u.tenant_id not in admin_user_by_tenant or u.role in ("super_admin", "admin"):
             admin_user_by_tenant[u.tenant_id] = u
 
     since_30d = datetime.now(timezone.utc) - timedelta(days=30)

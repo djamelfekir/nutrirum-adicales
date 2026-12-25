@@ -5,6 +5,7 @@ import { Lock, LogIn, UserPlus } from "lucide-react";
 import { loginApi, registerApi } from "@/lib/api-client";
 
 import { LOCALE_META, Locale, TRANSLATIONS } from "@/lib/i18n";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 
 interface AuthScreenProps {
   onAuthenticated: (token: string) => Promise<void>;
@@ -52,20 +53,7 @@ export function AuthScreen({ onAuthenticated, locale = "fr", onChangeLocale }: A
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
         {onChangeLocale && (
           <div className="mb-4 flex justify-end">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
-              {(["fr", "ar", "en"] as const).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => onChangeLocale(l)}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    locale === l ? "bg-brand-700 text-white" : "text-slate-600"
-                  }`}
-                >
-                  {LOCALE_META[l].short}
-                </button>
-              ))}
-            </div>
+            <LanguageSwitcher locale={locale} onChange={onChangeLocale} />
           </div>
         )}
         <div className="flex flex-col items-center text-center">

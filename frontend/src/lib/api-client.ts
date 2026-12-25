@@ -14,7 +14,10 @@ export interface AuthMeResponse {
   currency: string;
   plan: "free" | "pro" | "enterprise";
   effective_plan: "free" | "pro" | "enterprise";
+  started_at: string | null;
   expires_at: string | null;
+  last_login_at: string | null;
+  total_active_seconds: number;
 }
 
 export interface ApiTenantRow {
@@ -24,7 +27,11 @@ export interface ApiTenantRow {
   email: string;
   plan: "free" | "pro" | "enterprise";
   effective_plan: "free" | "pro" | "enterprise";
+  started_at: string | null;
   expires_at: string | null;
+  last_login_at: string | null;
+  total_active_seconds: number;
+  logins_last_30d: number;
   created_at: string;
 }
 
@@ -72,6 +79,10 @@ export async function fetchMeApi(token: string): Promise<AuthMeResponse> {
   return apiRequest<AuthMeResponse>("/auth/me", { method: "GET" }, token);
 }
 
+export async function heartbeatApi(token: string, seconds = 60): Promise<{ total_active_seconds: number }> {
+  return apiRequest("/auth/heartbeat", { method: "POST", body: JSON.stringify({ seconds }) }, token);
+}
+
 export async function adminListTenantsApi(token: string): Promise<ApiTenantRow[]> {
   return apiRequest<ApiTenantRow[]>("/subscriptions/admin/tenants", { method: "GET" }, token);
 }
@@ -90,6 +101,7 @@ export async function adminActivateTenantApi(
   plan: string;
   is_trial: boolean;
   duration_days: number;
+  started_at: string | null;
   expires_at: string | null;
   email_queued: boolean;
 }> {

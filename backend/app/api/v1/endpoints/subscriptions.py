@@ -8,11 +8,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db
-from app.db.models import LicenseKey, Tenant, User
+from app.db.models import LicenseKey, Tenant, User, UserLoginEvent
 from app.services.email_service import send_activation_email, send_expiry_reminder_email
 
 router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
@@ -166,13 +166,32 @@ def admin_list_tenants(
     _: User = Depends(require_super_admin),
     db: Session = Depends(get_db),
 ):
-    """Liste tous les comptes clients pour activation manuelle en 1 clic par le développeur."""
+    """Liste tous les clients avec dates d'abonnement et statistiques d'usage (30 jours)."""
     tenants = list(db.scalars(select(Tenant).order_by(Tenant.created_at.desc()).limit(200)).all())
     users = list(db.scalars(select(User).where(User.role != "super_admin")).all())
-    admin_user_by_tenant = {}
+
+    admin_user_by_tenant: dict[UUID, User] = {}
+    total_seconds_by_tenant: dict[UUID, int] = {}
+    last_login_by_tenant: dict[UUID, datetime] = {}
+
     for u in users:
+        total_seconds_by_tenant[u.tenant_id] = total_seconds_by_tenant.get(u.tenant_id, 0) + int(
+            u.total_active_seconds or 0
+        )
+        if u.last_login_at:
+            prev = last_login_by_tenant.get(u.tenant_id)
+            if prev is None or u.last_login_at > prev:
+                last_login_by_tenant[u.tenant_id] = u.last_login_at
         if u.tenant_id not in admin_user_by_tenant or u.role == "admin":
             admin_user_by_tenant[u.tenant_id] = u
+
+    since_30d = datetime.now(timezone.utc) - timedelta(days=30)
+    counts_rows = db.execute(
+        select(UserLoginEvent.tenant_id, func.count(UserLoginEvent.id))
+        .where(UserLoginEvent.logged_in_at >= since_30d)
+        .group_by(UserLoginEvent.tenant_id)
+    ).all()
+    logins_30d_by_tenant = {row[0]: int(row[1]) for row in counts_rows}
 
     return [
         {
@@ -182,7 +201,11 @@ def admin_list_tenants(
             "email": admin_user_by_tenant[t.id].email if t.id in admin_user_by_tenant else "—",
             "plan": t.plan,
             "effective_plan": _effective_plan(t),
+            "started_at": t.plan_started_at,
             "expires_at": t.plan_expires_at,
+            "last_login_at": last_login_by_tenant.get(t.id),
+            "total_active_seconds": total_seconds_by_tenant.get(t.id, 0),
+            "logins_last_30d": logins_30d_by_tenant.get(t.id, 0),
             "created_at": t.created_at,
         }
         for t in tenants
@@ -204,10 +227,12 @@ def admin_activate_tenant(
     now = datetime.now(timezone.utc)
     if payload.plan == "free":
         tenant.plan = "free"
+        tenant.plan_started_at = None
         tenant.plan_expires_at = None
         email_queued = False
     else:
         tenant.plan = payload.plan
+        tenant.plan_started_at = now
         expires_at = now + timedelta(days=payload.duration_days)
         tenant.plan_expires_at = expires_at
         email_queued = False
@@ -237,6 +262,7 @@ def admin_activate_tenant(
         "plan": tenant.plan,
         "is_trial": payload.is_trial,
         "duration_days": payload.duration_days if payload.plan != "free" else 0,
+        "started_at": tenant.plan_started_at,
         "expires_at": tenant.plan_expires_at,
         "email_queued": email_queued,
     }

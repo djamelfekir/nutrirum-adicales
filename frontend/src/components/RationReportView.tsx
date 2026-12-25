@@ -28,7 +28,8 @@ export function RationReportView({
   locale = "fr",
 }: RationReportViewProps) {
   const t = TRANSLATIONS[locale];
-  const dateLocale = locale === "ar" ? "ar-DZ" : locale === "en" ? "en-GB" : "fr-DZ";
+  const dateLocale =
+    locale === "ar" ? "ar-DZ" : locale === "es" ? "es-ES" : locale === "en" ? "en-GB" : "fr-DZ";
   const today = new Date().toLocaleDateString(dateLocale, {
     day: "2-digit",
     month: "2-digit",

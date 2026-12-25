@@ -48,6 +48,7 @@ class Tenant(Base):
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="DZD", server_default="DZD")
     default_standard: Mapped[str] = mapped_column(standard_enum, nullable=False, default="INRA", server_default="INRA")
     plan: Mapped[str] = mapped_column(plan_enum, nullable=False, default="free", server_default="free")
+    plan_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     plan_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     locale: Mapped[str] = mapped_column(String(10), nullable=False, default="fr-DZ", server_default="fr-DZ")
     logo_url: Mapped[Optional[str]] = mapped_column(Text)
@@ -64,7 +65,18 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     role: Mapped[str] = mapped_column(user_role_enum, nullable=False, default="nutritionist")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    total_active_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserLoginEvent(Base):
+    __tablename__ = "user_login_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    logged_in_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Farm(Base):

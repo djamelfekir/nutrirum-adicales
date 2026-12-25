@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 COMPOSE="docker compose -f docker-compose.prod.yml --env-file .env.prod"
-BACKUP_DIR="/opt/nutrirum-backups"
+BACKUP_DIR="${HOME:-.}/nutrirum-backups"
 mkdir -p "$BACKUP_DIR"
 
 echo "1/4 Sauvegarde rapide de la base PostgreSQL..."

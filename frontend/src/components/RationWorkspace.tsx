@@ -60,12 +60,14 @@ import { AuthScreen } from "./AuthScreen";
 import { RationCharts } from "./RationCharts";
 import { AdicalesAdvisor } from "./AdicalesAdvisor";
 import { FieldToolsPanel } from "./FieldToolsPanel";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 import {
   AuthMeResponse,
   IS_PROD_MODE,
   adminActivateTenantApi,
   adminListTenantsApi,
   fetchMeApi,
+  heartbeatApi,
 } from "@/lib/api-client";
 
 const TOKEN_STORAGE_KEY = "nutrirum_auth_token";
@@ -73,7 +75,7 @@ const TOKEN_STORAGE_KEY = "nutrirum_auth_token";
 type TabId = "ration" | "animal" | "ingredients" | "field" | "admin" | "report";
 type CalcMode = "manual" | "optimize";
 
-const STORAGE_KEY = "nutrirum_adicales_state_v5";
+const STORAGE_KEY = "nutrirum_adicales_state_v6";
 
 // Ingrédients essentiels accessibles en version GRATUITE (les autres sont réservés PRO)
 const FREE_INGREDIENT_CODES = new Set([
@@ -93,6 +95,10 @@ const INITIAL_CLIENTS: ClientAccountRecord[] = [
     contactName: "Utilisateur connecté",
     email: "client@ferme-dz.com",
     plan: "free",
+    startedAt: "25/12/2026",
+    lastLoginAt: "25/12/2026 22:00",
+    totalActiveSeconds: 2520,
+    loginsLast30d: 4,
     createdAt: "25/12/2026",
   },
   {
@@ -101,7 +107,11 @@ const INITIAL_CLIENTS: ClientAccountRecord[] = [
     contactName: "Karim B.",
     email: "karim@elbaraka-dz.com",
     plan: "pro",
-    expiresAt: "25/12/2027",
+    startedAt: "10/12/2026",
+    expiresAt: "10/12/2027",
+    lastLoginAt: "25/12/2026 16:42",
+    totalActiveSeconds: 19440,
+    loginsLast30d: 28,
     createdAt: "10/12/2026",
   },
   {
@@ -110,6 +120,10 @@ const INITIAL_CLIENTS: ClientAccountRecord[] = [
     contactName: "Amine M.",
     email: "amine@elevage-setif.dz",
     plan: "free",
+    startedAt: "24/12/2026",
+    lastLoginAt: "24/12/2026 09:15",
+    totalActiveSeconds: 5100,
+    loginsLast30d: 7,
     activationRequested: true,
     createdAt: "24/12/2026",
   },
@@ -178,7 +192,16 @@ export function RationWorkspace() {
           contactName: r.contact_name,
           email: r.email,
           plan: r.effective_plan,
+          startedAt: r.started_at ? new Date(r.started_at).toLocaleDateString("fr-DZ") : undefined,
           expiresAt: r.expires_at ? new Date(r.expires_at).toLocaleDateString("fr-DZ") : undefined,
+          lastLoginAt: r.last_login_at
+            ? new Date(r.last_login_at).toLocaleString("fr-DZ", {
+                day: "2-digit", month: "2-digit", year: "numeric",
+                hour: "2-digit", minute: "2-digit",
+              })
+            : undefined,
+          totalActiveSeconds: r.total_active_seconds ?? 0,
+          loginsLast30d: r.logins_last_30d ?? 0,
           createdAt: new Date(r.created_at).toLocaleDateString("fr-DZ"),
         }))
       );
@@ -205,6 +228,17 @@ export function RationWorkspace() {
       .finally(() => setAuthLoading(false));
   }, []);
 
+  // Envoi d'un heartbeat toutes les 60 s tant que l'onglet est visible (suivi temps passé)
+  useEffect(() => {
+    if (!IS_PROD_MODE || !authToken) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        heartbeatApi(authToken, 60).catch(() => {});
+      }
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [authToken]);
+
   const handleLogout = () => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setAuthToken(null);
@@ -222,7 +256,12 @@ export function RationWorkspace() {
           setTier(parsed.tier);
         }
         if (parsed.profile) setProfile(parsed.profile);
-        if (parsed.locale === "fr" || parsed.locale === "ar" || parsed.locale === "en") {
+        if (
+          parsed.locale === "fr" ||
+          parsed.locale === "ar" ||
+          parsed.locale === "es" ||
+          parsed.locale === "en"
+        ) {
           setLocale(parsed.locale);
         }
         if (parsed.standard === "INRA" || parsed.standard === "FEDNA") setStandard(parsed.standard);
@@ -453,11 +492,19 @@ export function RationWorkspace() {
           is_trial: isTrial,
           send_email: true,
         });
+        const startLabel = res.started_at ? new Date(res.started_at).toLocaleDateString("fr-DZ") : undefined;
         const expLabel = res.expires_at ? new Date(res.expires_at).toLocaleDateString("fr-DZ") : undefined;
         setClients((prev) =>
           prev.map((c) =>
             c.id === id
-              ? { ...c, plan, isTrial: plan === "pro" ? isTrial : false, expiresAt: expLabel, activationRequested: false }
+              ? {
+                  ...c,
+                  plan,
+                  isTrial: plan === "pro" ? isTrial : false,
+                  startedAt: startLabel,
+                  expiresAt: expLabel,
+                  activationRequested: false,
+                }
               : c
           )
         );
@@ -472,11 +519,19 @@ export function RationWorkspace() {
       return;
     }
 
+    const todayLabel = new Date().toLocaleDateString("fr-DZ");
     const expiresAt = plan === "pro" && durationDays ? addDaysFormatted(durationDays) : undefined;
     setClients((prev) =>
       prev.map((c) =>
         c.id === id
-          ? { ...c, plan, isTrial: plan === "pro" ? isTrial : false, expiresAt, activationRequested: false }
+          ? {
+              ...c,
+              plan,
+              isTrial: plan === "pro" ? isTrial : false,
+              startedAt: plan === "pro" ? todayLabel : undefined,
+              expiresAt,
+              activationRequested: false,
+            }
           : c
       )
     );
@@ -650,8 +705,8 @@ export function RationWorkspace() {
     { id: "ingredients" as const, label: t.navPrices, shortLabel: t.navPricesShort, icon: Wheat },
     {
       id: "field" as const,
-      label: locale === "ar" ? "الميدان" : locale === "en" ? "Field" : "Terrain",
-      shortLabel: locale === "ar" ? "ميدان" : locale === "en" ? "Field" : "Terrain",
+      label: locale === "ar" ? "الميدان" : locale === "es" ? "Campo" : locale === "en" ? "Field" : "Terrain",
+      shortLabel: locale === "ar" ? "ميدان" : locale === "es" ? "Campo" : locale === "en" ? "Field" : "Terrain",
       icon: Truck,
     },
     ...(canAccessAdmin
@@ -771,21 +826,8 @@ export function RationWorkspace() {
           </nav>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {/* Sélecteur de langue FR | عربي | EN */}
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
-              {(["fr", "ar", "en"] as const).map((l) => (
-                <button
-                  key={l}
-                  onClick={() => setLocale(l)}
-                  className={`rounded-md px-1.5 py-1 transition ${
-                    locale === l ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"
-                  }`}
-                  title={LOCALE_META[l].label}
-                >
-                  {LOCALE_META[l].short}
-                </button>
-              ))}
-            </div>
+            {/* Sélecteur de langue par drapeaux circulaires (FR / AR / ES / EN) */}
+            <LanguageSwitcher locale={locale} onChange={setLocale} />
 
             {/* Toggle Mode sombre */}
             <button
@@ -1231,6 +1273,57 @@ export function RationWorkspace() {
         {tab === "animal" && (
           <div className="grid gap-5 lg:grid-cols-12">
             <section className="space-y-5 lg:col-span-7">
+              {/* Carte Mon Abonnement (dates début / fin visibles par l'utilisateur) */}
+              {(() => {
+                const currentClient = clients.find((c) => c.email === authUser?.email) || clients[0];
+                const startedLabel = authUser?.started_at
+                  ? new Date(authUser.started_at).toLocaleDateString("fr-DZ")
+                  : currentClient?.startedAt || "—";
+                const expiresLabel = authUser?.expires_at
+                  ? new Date(authUser.expires_at).toLocaleDateString("fr-DZ")
+                  : currentClient?.expiresAt || (isFree ? "—" : "—");
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                    <div>
+                      <div className="font-extrabold text-slate-900 dark:text-white">
+                        {locale === "ar"
+                          ? "اشتراكك الحالي"
+                          : locale === "en"
+                            ? "My subscription"
+                            : "Mon abonnement"}
+                        <span
+                          className={`ms-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            isFree
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
+                          {isFree ? t.badgeFree : isDev ? t.badgeSuperAdmin : t.badgePro}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                        <span>
+                          {locale === "ar" ? "تاريخ البداية:" : locale === "en" ? "Start date:" : "Début :"}{" "}
+                          <strong className="tabular-nums text-slate-900 dark:text-white">{startedLabel}</strong>
+                        </span>
+                        <span>
+                          {locale === "ar" ? "تاريخ الانتهاء:" : locale === "en" ? "End date:" : "Fin :"}{" "}
+                          <strong className="tabular-nums text-slate-900 dark:text-white">{expiresLabel}</strong>
+                        </span>
+                      </div>
+                    </div>
+                    {isFree && (
+                      <button
+                        onClick={() => setShowUpgradeModal(true)}
+                        className="rounded-lg bg-[#77bc1f] px-3 py-1.5 text-[11px] font-extrabold text-slate-950 hover:opacity-90"
+                      >
+                        {t.upgradeBtn}
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <h2 className="mb-3 text-sm font-bold text-slate-900">
                   {t.configStdTitle}

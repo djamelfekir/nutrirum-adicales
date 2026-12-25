@@ -9,7 +9,11 @@ export interface ClientAccountRecord {
   email: string;
   plan: "free" | "pro" | "enterprise";
   isTrial?: boolean;
+  startedAt?: string;
   expiresAt?: string;
+  lastLoginAt?: string;
+  totalActiveSeconds?: number;
+  loginsLast30d?: number;
   activationRequested?: boolean;
   createdAt: string;
 }

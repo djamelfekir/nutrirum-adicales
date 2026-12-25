@@ -22,7 +22,7 @@ export function formatDA(
   locale: Locale = "fr"
 ): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const numLocale = locale === "en" ? "en-GB" : "fr-DZ";
+  const numLocale = locale === "en" ? "en-GB" : locale === "es" ? "es-ES" : "fr-DZ";
   return `${new Intl.NumberFormat(numLocale, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -35,7 +35,7 @@ export function formatNum(
   locale: Locale = "fr"
 ): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const numLocale = locale === "en" ? "en-GB" : "fr-DZ";
+  const numLocale = locale === "en" ? "en-GB" : locale === "es" ? "es-ES" : "fr-DZ";
   return new Intl.NumberFormat(numLocale, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -44,6 +44,18 @@ export function formatNum(
 
 export function asFedToDm(asFedKg: number, dmPct: number): number {
   return asFedKg * (dmPct / 100);
+}
+
+export function formatDuration(seconds: number | null | undefined, locale: Locale = "fr"): string {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (locale === "ar") {
+    if (h > 0) return `${h} س ${m} د`;
+    return `${m} د`;
+  }
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+  return `${m} min`;
 }
 
 export function categoryLabel(cat: string): string {

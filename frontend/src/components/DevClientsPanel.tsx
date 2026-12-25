@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { ClientAccountRecord } from "@/lib/types";
 import { Locale, TRANSLATIONS } from "@/lib/i18n";
+import { formatDuration } from "@/lib/format";
 
 interface DevClientsPanelProps {
   clients: ClientAccountRecord[];
@@ -178,11 +179,14 @@ export function DevClientsPanel({
         <table className="w-full text-xs">
           <thead className="border-b border-slate-800 text-slate-400">
             <tr>
-              <th className="px-3 py-2.5 text-left">Client / Société</th>
-              <th className="px-2 py-2.5 text-left">Email du compte</th>
-              <th className="px-2 py-2.5 text-center">Abonnement</th>
-              <th className="px-2 py-2.5 text-center">Échéance</th>
-              <th className="px-3 py-2.5 text-right">Actions 1 clic (+ email)</th>
+              <th className="px-3 py-2.5 text-left">{locale === "ar" ? "العميل / الشركة" : "Client / Société"}</th>
+              <th className="px-2 py-2.5 text-left">Email</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "الاشتراك" : "Plan"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "بداية / نهاية" : locale === "en" ? "Start / End" : "Début / Fin"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "آخر دخول" : locale === "en" ? "Last login" : "Dern. connexion"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "المدة" : locale === "en" ? "Time spent" : "Temps passé"}</th>
+              <th className="px-2 py-2.5 text-center">{locale === "ar" ? "دخول 30ي" : locale === "en" ? "Logins (30d)" : "Connex. (30j)"}</th>
+              <th className="px-3 py-2.5 text-right">{locale === "ar" ? "تفعيل" : "Actions 1 clic"}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
@@ -214,8 +218,20 @@ export function DevClientsPanel({
                     </span>
                   )}
                 </td>
-                <td className="px-2 py-2.5 text-center tabular-nums text-slate-300">
-                  {c.expiresAt || "—"}
+                <td className="px-2 py-2.5 text-center tabular-nums text-[11px] text-slate-300">
+                  <div>{c.startedAt ? `${locale === "ar" ? "من" : "Déb:"} ${c.startedAt}` : "—"}</div>
+                  <div className="font-semibold text-white">
+                    {c.expiresAt ? `${locale === "ar" ? "إلى" : "Fin:"} ${c.expiresAt}` : "—"}
+                  </div>
+                </td>
+                <td className="px-2 py-2.5 text-center tabular-nums text-[11px] text-slate-300">
+                  {c.lastLoginAt || "—"}
+                </td>
+                <td className="px-2 py-2.5 text-center tabular-nums text-[11px] font-semibold text-sky-300">
+                  {formatDuration(c.totalActiveSeconds, locale)}
+                </td>
+                <td className="px-2 py-2.5 text-center tabular-nums text-[11px] font-bold text-[#9ee146]">
+                  {c.loginsLast30d ?? 0}
                 </td>
                 <td className="px-3 py-2.5 text-right">
                   <div className="inline-flex flex-wrap justify-end gap-1.5">

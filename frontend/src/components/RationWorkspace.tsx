@@ -2,17 +2,23 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeftRight,
   Calculator,
   Copy,
+  Download,
   FileText,
   KeyRound,
   Lock,
   LogOut,
   Milk,
+  Moon,
   Plus,
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Sun,
+  Truck,
+  Upload,
   Wheat,
   X,
 } from "lucide-react";
@@ -26,6 +32,7 @@ import {
   LactationStage,
   NutritionStandard,
   PriceUnit,
+  SavedRationSnapshot,
   Species,
 } from "@/lib/types";
 import {
@@ -50,6 +57,9 @@ import { RationReportView } from "./RationReportView";
 import { AdminNutrientsPanel } from "./AdminNutrientsPanel";
 import { DevClientsPanel } from "./DevClientsPanel";
 import { AuthScreen } from "./AuthScreen";
+import { RationCharts } from "./RationCharts";
+import { AdicalesAdvisor } from "./AdicalesAdvisor";
+import { FieldToolsPanel } from "./FieldToolsPanel";
 import {
   AuthMeResponse,
   IS_PROD_MODE,
@@ -60,7 +70,7 @@ import {
 
 const TOKEN_STORAGE_KEY = "nutrirum_auth_token";
 
-type TabId = "ration" | "animal" | "ingredients" | "admin" | "report";
+type TabId = "ration" | "animal" | "ingredients" | "field" | "admin" | "report";
 type CalcMode = "manual" | "optimize";
 
 const STORAGE_KEY = "nutrirum_adicales_state_v5";
@@ -132,6 +142,9 @@ export function RationWorkspace() {
   });
   const [clients, setClients] = useState<ClientAccountRecord[]>(INITIAL_CLIENTS);
   const [bulkPriceUnit, setBulkPriceUnit] = useState<PriceUnit>("kg");
+  const [darkMode, setDarkMode] = useState(false);
+  const [baseline, setBaseline] = useState<SavedRationSnapshot | null>(null);
+  const [history, setHistory] = useState<SavedRationSnapshot[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [requestEmail, setRequestEmail] = useState("client@ferme-dz.com");
@@ -217,6 +230,9 @@ export function RationWorkspace() {
         if (parsed.quantities) setQuantities(parsed.quantities);
         if (parsed.constraints) setConstraints(parsed.constraints);
         if (Array.isArray(parsed.clients) && parsed.clients.length > 0) setClients(parsed.clients);
+        if (Array.isArray(parsed.history)) setHistory(parsed.history);
+        if (parsed.baseline) setBaseline(parsed.baseline);
+        if (typeof parsed.darkMode === "boolean") setDarkMode(parsed.darkMode);
         if (typeof parsed.companyName === "string") setCompanyName(parsed.companyName);
         if (parsed.rationName) setRationName(parsed.rationName);
       }
@@ -231,18 +247,25 @@ export function RationWorkspace() {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ tier, locale, profile, standard, ingredients, quantities, constraints, clients, companyName, rationName })
+        JSON.stringify({
+          tier, locale, darkMode, profile, standard, ingredients, quantities,
+          constraints, clients, history, baseline, companyName, rationName,
+        })
       );
     } catch {
       // ignore
     }
-  }, [hydrated, tier, locale, profile, standard, ingredients, quantities, constraints, clients, companyName, rationName]);
+  }, [hydrated, tier, locale, darkMode, profile, standard, ingredients, quantities, constraints, clients, history, baseline, companyName, rationName]);
 
   // Synchronise direction RTL (Arabe) / LTR (Français, Anglais)
   useEffect(() => {
     document.documentElement.dir = LOCALE_META[locale].dir;
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+  }, [darkMode]);
 
   const t = TRANSLATIONS[locale];
 
@@ -513,6 +536,102 @@ export function RationWorkspace() {
     );
   };
 
+  const handleSaveBaseline = () => {
+    const snap: SavedRationSnapshot = {
+      id: `base-${Date.now()}`,
+      name: rationName,
+      farmName: profile.farmName,
+      standard: effectiveStandard,
+      savedAt: new Date().toLocaleDateString("fr-DZ"),
+      headCount: effectiveProfile.headCount,
+      costPerHeadDay: evaluation.costPerHeadDay,
+      costPerLiterMilk: evaluation.costPerLiterMilk,
+      iofcPerHeadDay: evaluation.iofcPerHeadDay,
+      totalDmKg: evaluation.totalDmKg,
+      totalAsFedKg: evaluation.totalAsFedKg,
+      quantities: { ...effectiveQuantities },
+    };
+    setBaseline(snap);
+    flash(
+      locale === "ar"
+        ? "تم حفظ العليقة المرجعية للمقارنة (قبل / بعد)."
+        : "Ration actuelle mémorisée pour la comparaison Avant / Après."
+    );
+  };
+
+  const handleSaveToHistory = (name: string) => {
+    const snap: SavedRationSnapshot = {
+      id: `hist-${Date.now()}`,
+      name,
+      farmName: profile.farmName,
+      standard: effectiveStandard,
+      savedAt: new Date().toLocaleDateString("fr-DZ"),
+      headCount: effectiveProfile.headCount,
+      costPerHeadDay: evaluation.costPerHeadDay,
+      costPerLiterMilk: evaluation.costPerLiterMilk,
+      iofcPerHeadDay: evaluation.iofcPerHeadDay,
+      totalDmKg: evaluation.totalDmKg,
+      totalAsFedKg: evaluation.totalAsFedKg,
+      quantities: { ...effectiveQuantities },
+    };
+    setHistory((prev) => [snap, ...prev].slice(0, 30));
+    flash(`Ration « ${name} » enregistrée dans l'historique.`);
+  };
+
+  const handleLoadFromHistory = (snap: SavedRationSnapshot) => {
+    setQuantities({ ...snap.quantities });
+    if (!isFree) setStandard(snap.standard);
+    setRationName(snap.name);
+    setTab("ration");
+    flash(`Ration « ${snap.name} » rechargée.`);
+  };
+
+  const handleApplyMoistureFix = (code: string, newAsFedKg: number, newDmPct: number) => {
+    setIngredients((prev) => prev.map((i) => (i.code === code ? { ...i, dmPct: newDmPct } : i)));
+    setQuantities((prev) => ({ ...prev, [code]: newAsFedKg }));
+    flash(`Correction appliquée : ${code} mis à ${newDmPct}% MS → ${newAsFedKg} kg bruts.`);
+  };
+
+  const handleDownloadPriceCsvTemplate = () => {
+    const rows = ["code;price_dzd_kg", ...ingredients.map((i) => `${i.code};${i.priceDzdKg}`)];
+    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "modele_prix_nutrirum_dzd.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportPricesCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      const lines = text.split(/\r?\n/).filter((l) => l.trim());
+      const updates: Record<string, number> = {};
+      for (const line of lines) {
+        const [rawCode, rawPrice] = line.split(/[;,]/).map((s) => s.trim());
+        const p = parseFloat((rawPrice || "").replace(",", "."));
+        if (rawCode && Number.isFinite(p) && p >= 0) updates[rawCode.toUpperCase()] = p;
+      }
+      let count = 0;
+      setIngredients((prev) =>
+        prev.map((ing) => {
+          if (ing.code in updates) {
+            count++;
+            return { ...ing, priceDzdKg: updates[ing.code] };
+          }
+          return ing;
+        })
+      );
+      flash(`${count} prix mis à jour depuis le fichier CSV.`);
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
   const handleResetDemo = () => {
     setTier("free");
     setCompanyName("");
@@ -529,6 +648,12 @@ export function RationWorkspace() {
     { id: "ration" as const, label: t.navRation, shortLabel: t.navRation, icon: Calculator },
     { id: "animal" as const, label: t.navConfig, shortLabel: t.navConfigShort, icon: Milk },
     { id: "ingredients" as const, label: t.navPrices, shortLabel: t.navPricesShort, icon: Wheat },
+    {
+      id: "field" as const,
+      label: locale === "ar" ? "الميدان" : locale === "en" ? "Field" : "Terrain",
+      shortLabel: locale === "ar" ? "ميدان" : locale === "en" ? "Field" : "Terrain",
+      icon: Truck,
+    },
     ...(canAccessAdmin
       ? [
           {
@@ -561,7 +686,7 @@ export function RationWorkspace() {
   }
 
   return (
-    <div dir={LOCALE_META[locale].dir} className="min-h-screen pb-24 lg:pb-8">
+    <div dir={LOCALE_META[locale].dir} className="min-h-screen bg-slate-50 pb-24 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:pb-8">
       {/* Bandeau d'aperçu des 3 niveaux (masqué automatiquement en PRODUCTION) */}
       {!IS_PROD_MODE && (
         <div className="no-print border-b border-slate-800 bg-slate-900 text-white">
@@ -662,6 +787,16 @@ export function RationWorkspace() {
               ))}
             </div>
 
+            {/* Toggle Mode sombre */}
+            <button
+              onClick={() => setDarkMode((v) => !v)}
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              title={darkMode ? "Mode clair" : "Mode sombre"}
+              aria-label="Mode sombre"
+            >
+              {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+
             {isFree ? (
               <button
                 onClick={() => setShowUpgradeModal(true)}
@@ -718,54 +853,112 @@ export function RationWorkspace() {
           </div>
         )}
 
-        {/* KPI Bar */}
+        {/* KPI Bar (inclut Marge IOFC) */}
         {tab === "ration" && (
-          <div className="grid grid-cols-2 gap-3 pb-5 lg:grid-cols-4">
-            <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-700 to-brand-800 p-4 text-white shadow-sm">
-              <div className="text-[11px] font-medium text-brand-100">{t.kpiCostHead}</div>
-              <div className="mt-1 text-xl font-extrabold tabular-nums sm:text-2xl">
-                {formatDA(evaluation.costPerHeadDay, 2, locale)}
+          <div className="space-y-4 pb-5">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-700 to-brand-800 p-4 text-white shadow-sm">
+                <div className="text-[11px] font-medium text-brand-100">{t.kpiCostHead}</div>
+                <div className="mt-1 text-xl font-extrabold tabular-nums">
+                  {formatDA(evaluation.costPerHeadDay, 2, locale)}
+                </div>
+                <div className="mt-1 text-[11px] text-brand-100">
+                  {t.kpiBatch} ({effectiveProfile.headCount}) : {formatDA(evaluation.costPerBatchDay, 0, locale)}
+                </div>
               </div>
-              <div className="mt-1 text-[11px] text-brand-100">
-                {t.kpiBatch} ({effectiveProfile.headCount}) : {formatDA(evaluation.costPerBatchDay, 0, locale)}
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="text-[11px] font-medium text-slate-500">{t.kpiCostMilk}</div>
+                <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">
+                  {evaluation.costPerLiterMilk !== null
+                    ? `${formatNum(evaluation.costPerLiterMilk, 2, locale)} ${unitDA(locale)}/${unitL(locale)}`
+                    : "—"}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {t.kpiProduction} : {effectiveProfile.milkYieldL} {unitL(locale)}/{unitDay(locale)} · {effectiveStandard}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 shadow-sm dark:border-emerald-900 dark:bg-emerald-950/40">
+                <div className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                  {locale === "ar" ? "الهامش بعد العلف (IOFC)" : locale === "en" ? "Margin / IOFC" : "Marge lait (IOFC)"}
+                </div>
+                <div className="mt-1 text-xl font-extrabold tabular-nums text-emerald-900 dark:text-emerald-200">
+                  {evaluation.iofcPerHeadDay !== null
+                    ? formatDA(evaluation.iofcPerHeadDay, 0, locale)
+                    : "—"}
+                </div>
+                <div className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                  {evaluation.iofcPerBatchMonth !== null
+                    ? `${locale === "ar" ? "شهر" : "Mois"} : ${formatDA(evaluation.iofcPerBatchMonth, 0, locale)}`
+                    : "—"}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="text-[11px] font-medium text-slate-500">{t.kpiIntake}</div>
+                <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 dark:text-white">
+                  {formatNum(evaluation.totalAsFedKg, 2, locale)} {unitKg(locale)}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {t.kpiCalcEngine} : <strong className="text-slate-700 dark:text-slate-300">{formatNum(evaluation.totalDmKg, 2, locale)} {t.colDmKg}</strong>
+                </div>
+              </div>
+
+              <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-1">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {effectiveStandard === "FEDNA" ? t.kpiBalanceFedna : t.kpiBalance}
+                </div>
+                <div className="mt-1 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">
+                  {effectiveStandard === "FEDNA"
+                    ? `FND ${formatNum(evaluation.ndfPctDm, 1)}% · FAD ${formatNum(evaluation.adfPctDm, 1)}%`
+                    : `CB ${formatNum(evaluation.cbPctDm, 1)}% · Am ${formatNum(evaluation.starchPctDm, 1)}%`}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  Ca/P : {evaluation.caPRatio ?? "—"} · BACA : {evaluation.dcadMeqKgDm > 0 ? `+${evaluation.dcadMeqKgDm}` : evaluation.dcadMeqKgDm}
+                </div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="text-[11px] font-medium text-slate-500">{t.kpiCostMilk}</div>
-              <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
-                {evaluation.costPerLiterMilk !== null
-                  ? `${formatNum(evaluation.costPerLiterMilk, 2, locale)} ${unitDA(locale)}/${unitL(locale)}`
-                  : "—"}
+            {/* Comparateur Avant / Après */}
+            {baseline && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs dark:border-sky-900 dark:bg-sky-950/40">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 font-extrabold text-sky-900 dark:text-sky-200">
+                    <ArrowLeftRight className="h-4 w-4" />
+                    {locale === "ar" ? "مقارنة قبل / بعد" : "Avant / Après"} :
+                  </span>
+                  <span className="text-slate-700 dark:text-slate-300">
+                    {formatDA(baseline.costPerHeadDay, 2, locale)} →{" "}
+                    <strong>{formatDA(evaluation.costPerHeadDay, 2, locale)}</strong>
+                  </span>
+                  {(() => {
+                    const diffHead = evaluation.costPerHeadDay - baseline.costPerHeadDay;
+                    const diffMonth = diffHead * effectiveProfile.headCount * 30;
+                    const cheaper = diffHead <= 0;
+                    return (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-bold tabular-nums ${
+                          cheaper
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {diffHead > 0 ? "+" : ""}
+                        {formatDA(diffHead, 2, locale)}/{locale === "ar" ? "رأس" : "t."} ({diffMonth > 0 ? "+" : ""}
+                        {formatDA(diffMonth, 0, locale)}/{locale === "ar" ? "شهر" : "mois"})
+                      </span>
+                    );
+                  })()}
+                </div>
+                <button
+                  onClick={() => setBaseline(null)}
+                  className="text-[11px] font-semibold text-sky-700 hover:underline dark:text-sky-300"
+                >
+                  {locale === "ar" ? "إغلاق" : "Effacer"}
+                </button>
               </div>
-              <div className="mt-1 text-[11px] text-slate-500">
-                {t.kpiProduction} : {effectiveProfile.milkYieldL} {unitL(locale)}/{unitDay(locale)} · {effectiveStandard}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="text-[11px] font-medium text-slate-500">{t.kpiIntake}</div>
-              <div className="mt-1 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
-                {formatNum(evaluation.totalAsFedKg, 2, locale)} {unitKg(locale)}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-500">
-                {t.kpiCalcEngine} : <strong className="text-slate-700">{formatNum(evaluation.totalDmKg, 2, locale)} {t.colDmKg}</strong>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="text-[11px] font-medium text-slate-500">
-                {effectiveStandard === "FEDNA" ? t.kpiBalanceFedna : t.kpiBalance}
-              </div>
-              <div className="mt-1 text-lg font-extrabold tabular-nums text-slate-900 sm:text-xl">
-                {effectiveStandard === "FEDNA"
-                  ? `FND ${formatNum(evaluation.ndfPctDm, 1)}% · FAD ${formatNum(evaluation.adfPctDm, 1)}%`
-                  : `CB ${formatNum(evaluation.cbPctDm, 1)}% · Am ${formatNum(evaluation.starchPctDm, 1)}%`}
-              </div>
-              <div className="mt-1 text-[11px] text-slate-500">
-                {t.kpiForages} : {formatNum(evaluation.foragePctDm, 1)}% · Ca/P : {evaluation.caPRatio ?? "—"}
-              </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -793,15 +986,24 @@ export function RationWorkspace() {
                   </button>
                 </div>
 
-                {mode === "optimize" && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
-                    onClick={handleRunOptimize}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-800"
+                    onClick={handleSaveBaseline}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    {t.btnOptimize} ({effectiveStandard} / {unitDA(locale)})
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    {locale === "ar" ? "حفظ للمقارنة" : "Comparer (Avant)"}
                   </button>
-                )}
+                  {mode === "optimize" && (
+                    <button
+                      onClick={handleRunOptimize}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-800"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {t.btnOptimize} ({effectiveStandard} / {unitDA(locale)})
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -991,6 +1193,24 @@ export function RationWorkspace() {
 
               <AlertBanner alerts={evaluation.alerts} locale={locale} />
 
+              <AdicalesAdvisor
+                profile={effectiveProfile}
+                requirements={requirements}
+                evaluation={evaluation}
+                locale={locale}
+                onApplyCarbCa={
+                  !isFree
+                    ? (extraKg) => {
+                        setQuantities((prev) => ({
+                          ...prev,
+                          CARB_CA: Math.round(((prev.CARB_CA ?? 0) + extraKg) * 100) / 100,
+                        }));
+                        flash(`+${Math.round(extraKg * 1000)} g de Carbonate de Calcium Adicales ajoutés.`);
+                      }
+                    : undefined
+                }
+              />
+
               <button
                 onClick={() => setTab("report")}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-sm hover:bg-slate-800"
@@ -999,6 +1219,11 @@ export function RationWorkspace() {
                 {isFree ? t.btnPreviewPdfTest : t.btnGeneratePdf}
               </button>
             </aside>
+
+            {/* Graphiques coût & ratio fourrages/concentrés */}
+            <div className="lg:col-span-12">
+              <RationCharts evaluation={evaluation} locale={locale} />
+            </div>
           </div>
         )}
 
@@ -1044,7 +1269,17 @@ export function RationWorkspace() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-extrabold text-slate-900">FEDNA (Espagne)</span>
-                      {isFree ? (
+                      {/* Toggle Mode sombre */}
+            <button
+              onClick={() => setDarkMode((v) => !v)}
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              title={darkMode ? "Mode clair" : "Mode sombre"}
+              aria-label="Mode sombre"
+            >
+              {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+
+            {isFree ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                           <Lock className="h-3 w-3" /> PRO
                         </span>
@@ -1136,6 +1371,15 @@ export function RationWorkspace() {
                       type="number" step="0.5" min={0}
                       value={profile.milkYieldL}
                       onChange={(e) => setProfile({ ...profile, milkYieldL: Math.max(0, Number(e.target.value)) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                    />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {locale === "ar" ? `سعر بيع الحليب (${unitDA(locale)}/${unitL(locale)})` : `Prix de vente du lait (${unitDA(locale)}/${unitL(locale)})`}
+                    <input
+                      type="number" step="1" min={0}
+                      value={profile.milkPriceDzdL ?? 90}
+                      onChange={(e) => setProfile({ ...profile, milkPriceDzdL: Math.max(0, Number(e.target.value)) })}
                       className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
                     />
                   </label>
@@ -1297,7 +1541,21 @@ export function RationWorkspace() {
                   <h2 className="text-sm font-bold text-slate-900">{t.bulkPricesTitle}</h2>
                   <p className="text-xs text-slate-500">{t.bulkPricesSub}</p>
                 </div>
-                <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadPriceCsvTemplate}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Modèle CSV
+                  </button>
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-brand-600 bg-brand-50 px-2.5 py-1.5 text-[11px] font-bold text-brand-800 hover:bg-brand-100">
+                    <Upload className="h-3.5 w-3.5" />
+                    Import CSV
+                    <input type="file" accept=".csv,.txt" onChange={handleImportPricesCsv} className="hidden" />
+                  </label>
+                  <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
                   {(
                     [
                       { id: "kg", label: t.unitKg },
@@ -1315,6 +1573,7 @@ export function RationWorkspace() {
                       {u.label}
                     </button>
                   ))}
+                  </div>
                 </div>
               </div>
 
@@ -1374,6 +1633,22 @@ export function RationWorkspace() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* ONGLET TERRAIN : Plan commande Stocks, TMR, Humidité ensilage, Historique */}
+        {tab === "field" && (
+          <FieldToolsPanel
+            profile={effectiveProfile}
+            ingredients={visibleIngredients}
+            quantities={effectiveQuantities}
+            evaluation={evaluation}
+            history={history}
+            locale={locale}
+            onApplyMoistureFix={handleApplyMoistureFix}
+            onSaveToHistory={handleSaveToHistory}
+            onLoadFromHistory={handleLoadFromHistory}
+            onDeleteHistory={(id) => setHistory((prev) => prev.filter((h) => h.id !== id))}
+          />
         )}
 
         {/* ONGLET 4 : ADMIN (PRO = nutriments, DEV = nutriments + licences) */}

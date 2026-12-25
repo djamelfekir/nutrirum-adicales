@@ -1,6 +1,6 @@
 "use client";
 
-import { Printer } from "lucide-react";
+import { MessageCircle, Printer } from "lucide-react";
 import { formatDA, formatNum, unitDA, unitKg, unitL } from "@/lib/format";
 import { AnimalProfile, NutritionalRequirements, RationEvaluation } from "@/lib/types";
 import { AlertBanner } from "./AlertBanner";
@@ -35,6 +35,30 @@ export function RationReportView({
     year: "numeric",
   });
 
+  const buildWhatsAppUrl = () => {
+    const linesText = evaluation.lines
+      .map(
+        (l) =>
+          `• ${translateIngredientName(l.code, l.name, locale)} : ${formatNum(l.qtyAsFedKg, 2, locale)} ${unitKg(locale)} (${formatNum(l.batchAsFedKg, 1, locale)} ${unitKg(locale)} ${t.kpiBatch})`
+      )
+      .join("\n");
+    const msg =
+      `NutriRum by ADICALES (${requirements.standard})\n` +
+      `${rationName} — ${profile.farmName || "—"} (${profile.headCount} ${t.heads})\n` +
+      `${today}\n\n` +
+      `${t.reportComposition}:\n${linesText}\n\n` +
+      `${t.reportTotal}: ${formatNum(evaluation.totalAsFedKg, 2, locale)} ${unitKg(locale)} (${formatNum(evaluation.totalDmKg, 2, locale)} ${t.colDmKg})\n` +
+      `${t.kpiCostHead}: ${formatDA(evaluation.costPerHeadDay, 2, locale)}\n` +
+      (evaluation.costPerLiterMilk !== null
+        ? `${t.reportCostLiter}: ${formatNum(evaluation.costPerLiterMilk, 2, locale)} ${unitDA(locale)}/${unitL(locale)}\n`
+        : "") +
+      (evaluation.iofcPerHeadDay !== null
+        ? `IOFC: ${formatDA(evaluation.iofcPerHeadDay, 2, locale)} / ${t.heads}\n`
+        : "") +
+      (isFreeTrial ? `\n[TEST / FREE VERSION]` : `\nwww.adicales.com`);
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  };
+
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -60,6 +84,15 @@ export function RationReportView({
               {t.removeWatermark}
             </button>
           )}
+          <a
+            href={buildWhatsAppUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm hover:opacity-90"
+          >
+            <MessageCircle className="h-4 w-4" />
+            WhatsApp
+          </a>
           <button
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-800"

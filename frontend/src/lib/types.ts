@@ -29,10 +29,26 @@ export interface AnimalProfile {
   activityFactor: number;
   parityMultiparous: boolean;
   milkYieldL: number;
+  milkPriceDzdL?: number; // Prix de vente du lait (DA/L) pour calcul marge IOFC
   fatGL: number;
   proteinGL: number;
   lactationStage: LactationStage;
   targetAdgG: number;
+}
+
+export interface SavedRationSnapshot {
+  id: string;
+  name: string;
+  farmName: string;
+  standard: NutritionStandard;
+  savedAt: string;
+  headCount: number;
+  costPerHeadDay: number;
+  costPerLiterMilk: number | null;
+  iofcPerHeadDay: number | null;
+  totalDmKg: number;
+  totalAsFedKg: number;
+  quantities: Record<string, number>;
 }
 
 export interface NutritionalRequirements {
@@ -84,6 +100,13 @@ export interface IngredientItem {
   // Minéraux (communs, g/kg MS)
   caG: number;
   pG: number;
+  // Optionnels : Matière grasse, Sucres & Électrolytes BACA/DCAD (g/kg MS)
+  eePct?: number;
+  sugarsPct?: number;
+  naG?: number;
+  kG?: number;
+  clG?: number;
+  sG?: number;
   // Prix marché DZD / kg brut
   priceDzdKg: number;
   defaultMaxAsFedKg?: number;
@@ -134,6 +157,13 @@ export interface RationEvaluation {
   pSupplyG: number;
   caPRatio: number | null;
   pdiGapGPerUf: number | null;
+  // Avancés : Électrolytes BACA/DCAD, EE, Sucres & Économie IOFC
+  eePctDm: number;
+  sugarsPctDm: number;
+  dcadMeqKgDm: number;
+  milkRevenueHeadDay: number | null;
+  iofcPerHeadDay: number | null;
+  iofcPerBatchMonth: number | null;
   coveragePct: Record<string, number>;
   costPerHeadDay: number;
   costPerBatchDay: number;

@@ -135,3 +135,58 @@ def send_activation_email(
     except Exception as exc:
         logger.error("Échec d'envoi SMTP à %s : %s", to_email, exc)
         return False
+
+
+def send_expiry_reminder_email(
+    *,
+    to_email: str,
+    contact_name: str,
+    company_name: str,
+    days_left: int,
+    expires_at: datetime,
+) -> bool:
+    """Envoie un rappel automatique J-7 / J-2 avant expiration d'essai ou d'abonnement."""
+    exp_str = expires_at.strftime("%d/%m/%Y")
+    subject = f"NutriRum by ADICALES — Votre accès expire dans {days_left} jour{'s' if days_left > 1 else ''}"
+    text_body = (
+        f"Bonjour {contact_name},\n\n"
+        f"Votre accès PRO pour {company_name} arrive à échéance le {exp_str} "
+        f"(dans {days_left} jour{'s' if days_left > 1 else ''}).\n"
+        f"Pour renouveler sans interruption, contactez Sarl Adicales Algerie : www.adicales.com\n\n"
+        f"Accéder à l'application : {settings.APP_PUBLIC_URL}\n"
+    )
+    html_body = f"""
+    <!DOCTYPE html>
+    <html lang="fr">
+    <body style="font-family: Arial, sans-serif; color:#0f172a; background:#f8fafc; padding:20px;">
+      <div style="max-width:560px; margin:0 auto; background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:24px;">
+        <h2 style="color:#15803d; margin-top:0;">NutriRum by ADICALES</h2>
+        <p>Bonjour <strong>{contact_name}</strong>,</p>
+        <p>Votre accès <strong>PRO</strong> pour <strong>{company_name}</strong> expire le <strong>{exp_str}</strong> (dans <strong>{days_left} jour{'s' if days_left > 1 else ''}</strong>).</p>
+        <p>Renouvelez dès maintenant pour conserver tous les ingrédients, les normes INRA/FEDNA, l'espace Admin et les PDF sans filigrane.</p>
+        <p><a href="{settings.APP_PUBLIC_URL}" style="display:inline-block; background:#15803d; color:#fff; text-decoration:none; padding:10px 18px; border-radius:8px; font-weight:bold;">Ouvrir NutriRum</a></p>
+        <p style="font-size:12px; color:#64748b;">Sarl Adicales Algerie — www.adicales.com</p>
+      </div>
+    </body>
+    </html>
+    """
+    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASSWORD:
+        logger.warning("SMTP non configuré — rappel J-%s non envoyé à %s", days_left, to_email)
+        return False
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = settings.SMTP_FROM
+    msg["To"] = to_email
+    msg.set_content(text_body)
+    msg.add_alternative(html_body, subtype="html")
+    try:
+        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+            if settings.SMTP_USE_TLS:
+                server.starttls()
+            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            server.send_message(msg)
+        return True
+    except Exception as exc:
+        logger.error("Échec rappel SMTP à %s : %s", to_email, exc)
+        return False

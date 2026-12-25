@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db
 from app.db.models import LicenseKey, Tenant, User
-from app.services.email_service import send_activation_email
+from app.services.email_service import send_activation_email, send_expiry_reminder_email
 
 router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
 
@@ -240,3 +240,48 @@ def admin_activate_tenant(
         "expires_at": tenant.plan_expires_at,
         "email_queued": email_queued,
     }
+
+
+@router.post("/admin/send-reminders")
+def admin_send_expiry_reminders(
+    background_tasks: BackgroundTasks,
+    days_before: int = 7,
+    _: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Déclenche les emails de rappel pour les comptes PRO expirant dans <= days_before jours.
+    Idéal pour un cron quotidien sur le VPS (ex: J-7 et J-2).
+    """
+    now = datetime.now(timezone.utc)
+    limit = now + timedelta(days=days_before)
+    expiring = list(
+        db.scalars(
+            select(Tenant).where(
+                Tenant.plan.in_(("pro", "enterprise")),
+                Tenant.plan_expires_at.is_not(None),
+                Tenant.plan_expires_at > now,
+                Tenant.plan_expires_at <= limit,
+            )
+        ).all()
+    )
+    queued = 0
+    for tenant in expiring:
+        recipient = db.scalar(
+            select(User)
+            .where(User.tenant_id == tenant.id, User.role != "super_admin")
+            .order_by(User.created_at.asc())
+        )
+        if not recipient or not tenant.plan_expires_at:
+            continue
+        days_left = max(1, (tenant.plan_expires_at - now).days)
+        background_tasks.add_task(
+            send_expiry_reminder_email,
+            to_email=recipient.email,
+            contact_name=recipient.full_name,
+            company_name=tenant.name,
+            days_left=days_left,
+            expires_at=tenant.plan_expires_at,
+        )
+        queued += 1
+    return {"checked": len(expiring), "reminders_queued": queued}

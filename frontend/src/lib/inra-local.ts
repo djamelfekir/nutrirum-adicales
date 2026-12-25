@@ -19,6 +19,7 @@ export const DEFAULT_ANIMAL_PROFILE: AnimalProfile = {
   activityFactor: 1.1,
   parityMultiparous: true,
   milkYieldL: 28,
+  milkPriceDzdL: 90,
   fatGL: 38,
   proteinGL: 32,
   lactationStage: "mid",
@@ -373,6 +374,42 @@ function effUe(ing: IngredientItem, ueUnit: "UEL" | "UEB" | "UEM" | "kg MS", sub
   return 0;
 }
 
+// Valeurs indicatives INRA/FEDNA par kg MS : EE (%), Sucres (%), Na, K, Cl, S (g/kg MS)
+const EXTENDED_NUTRIENTS_MAP: Record<
+  string,
+  { eePct: number; sugarsPct: number; naG: number; kG: number; clG: number; sG: number }
+> = {
+  ENS_MAIS: { eePct: 3.1, sugarsPct: 1.5, naG: 0.2, kG: 11.5, clG: 2.5, sG: 1.3 },
+  ENS_SORGHO: { eePct: 2.8, sugarsPct: 4.0, naG: 0.3, kG: 14.0, clG: 3.5, sG: 1.5 },
+  FOIN_VA: { eePct: 2.2, sugarsPct: 6.0, naG: 1.2, kG: 20.0, clG: 6.5, sG: 1.9 },
+  FOIN_GRAM: { eePct: 2.1, sugarsPct: 7.5, naG: 0.8, kG: 21.0, clG: 7.0, sG: 1.7 },
+  LUZ_DESH: { eePct: 2.5, sugarsPct: 4.5, naG: 1.0, kG: 25.0, clG: 5.5, sG: 2.6 },
+  PAILLE: { eePct: 1.5, sugarsPct: 1.5, naG: 0.6, kG: 13.0, clG: 4.0, sG: 1.0 },
+  MAIS_GR: { eePct: 4.0, sugarsPct: 1.8, naG: 0.2, kG: 3.8, clG: 0.6, sG: 1.2 },
+  ORGE: { eePct: 2.2, sugarsPct: 2.2, naG: 0.3, kG: 5.5, clG: 1.4, sG: 1.5 },
+  SON_BLE: { eePct: 4.2, sugarsPct: 6.0, naG: 0.5, kG: 13.0, clG: 1.0, sG: 2.2 },
+  DRECHES: { eePct: 8.5, sugarsPct: 1.0, naG: 0.4, kG: 1.5, clG: 1.5, sG: 3.5 },
+  TT_SOJA: { eePct: 1.8, sugarsPct: 8.5, naG: 0.3, kG: 23.0, clG: 0.8, sG: 4.4 },
+  TT_COLZA: { eePct: 3.2, sugarsPct: 7.0, naG: 0.4, kG: 14.5, clG: 0.8, sG: 7.5 },
+  UREE_ENC: { eePct: 0, sugarsPct: 0, naG: 0, kG: 0, clG: 0, sG: 0 },
+  CMV_18_6: { eePct: 0, sugarsPct: 0, naG: 65.0, kG: 0, clG: 95.0, sG: 8.0 },
+  CARB_CA: { eePct: 0, sugarsPct: 0, naG: 0, kG: 0, clG: 0, sG: 0 },
+};
+
+export function getExtendedNutrients(ing: IngredientItem) {
+  const def = EXTENDED_NUTRIENTS_MAP[ing.code] ?? {
+    eePct: 2.0, sugarsPct: 2.0, naG: 0.5, kG: 8.0, clG: 2.0, sG: 1.5,
+  };
+  return {
+    eePct: ing.eePct ?? def.eePct,
+    sugarsPct: ing.sugarsPct ?? def.sugarsPct,
+    naG: ing.naG ?? def.naG,
+    kG: ing.kG ?? def.kG,
+    clG: ing.clG ?? def.clG,
+    sG: ing.sG ?? def.sG,
+  };
+}
+
 export function evaluateRationLocal(
   profile: AnimalProfile,
   reqs: NutritionalRequirements,
@@ -404,6 +441,12 @@ export function evaluateRationLocal(
   let starchSum = 0;
   let ca = 0;
   let p = 0;
+  let eeSum = 0;
+  let sugarsSum = 0;
+  let naSum = 0;
+  let kSum = 0;
+  let clSum = 0;
+  let sSum = 0;
   let cost = 0;
 
   for (const ing of ingredients) {
@@ -430,6 +473,13 @@ export function evaluateRationLocal(
     starchSum += dm * ing.starchPct;
     ca += dm * ing.caG;
     p += dm * ing.pG;
+    const ext = getExtendedNutrients(ing);
+    eeSum += dm * ext.eePct;
+    sugarsSum += dm * ext.sugarsPct;
+    naSum += dm * ext.naG;
+    kSum += dm * ext.kG;
+    clSum += dm * ext.clG;
+    sSum += dm * ext.sG;
 
     lines.push({
       code: ing.code,
@@ -449,6 +499,19 @@ export function evaluateRationLocal(
   const starchPct = totalDm > 0 ? starchSum / totalDm : 0;
   const caPRatio = p > 0 ? ca / p : null;
   const pdiGap = reqs.standard === "INRA" && energy > 0 ? (p1 - p2) / energy : null;
+  const eePctDm = totalDm > 0 ? eeSum / totalDm : 0;
+  const sugarsPctDm = totalDm > 0 ? sugarsSum / totalDm : 0;
+  // BACA / DCAD (mEq/kg MS) = (Na/0.023 + K/0.039) - (Cl/0.0355 + S/0.016)
+  const dcadMeqKgDm =
+    totalDm > 0
+      ? ((naSum / totalDm) / 0.023 + (kSum / totalDm) / 0.039) -
+        ((clSum / totalDm) / 0.0355 + (sSum / totalDm) / 0.016)
+      : 0;
+
+  const milkPrice = profile.milkPriceDzdL ?? 90;
+  const milkRevenueHeadDay = profile.milkYieldL > 0 ? profile.milkYieldL * milkPrice : null;
+  const iofcPerHeadDay = milkRevenueHeadDay !== null ? milkRevenueHeadDay - cost : null;
+  const iofcPerBatchMonth = iofcPerHeadDay !== null ? iofcPerHeadDay * profile.headCount * 30 : null;
 
   const coveragePct: Record<string, number> = {
     [reqs.energyUnit]: reqs.energyNeed > 0 ? round((energy / reqs.energyNeed) * 100, 1) : 0,
@@ -528,6 +591,12 @@ export function evaluateRationLocal(
     pSupplyG: round(p, 1),
     caPRatio: caPRatio !== null ? round(caPRatio, 2) : null,
     pdiGapGPerUf: pdiGap !== null ? round(pdiGap, 1) : null,
+    eePctDm: round(eePctDm, 1),
+    sugarsPctDm: round(sugarsPctDm, 1),
+    dcadMeqKgDm: round(dcadMeqKgDm, 0),
+    milkRevenueHeadDay: milkRevenueHeadDay !== null ? round(milkRevenueHeadDay, 2) : null,
+    iofcPerHeadDay: iofcPerHeadDay !== null ? round(iofcPerHeadDay, 2) : null,
+    iofcPerBatchMonth: iofcPerBatchMonth !== null ? round(iofcPerBatchMonth, 0) : null,
     coveragePct,
     costPerHeadDay: round(cost, 2),
     costPerBatchDay: round(cost * profile.headCount, 2),

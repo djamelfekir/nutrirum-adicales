@@ -272,4 +272,7 @@ class SavedRationSnapshot(Base):
     prices_json: Mapped[Optional[dict]] = mapped_column(JSONB)
     requirements_json: Mapped[Optional[dict]] = mapped_column(JSONB)
     evaluation_json: Mapped[Optional[dict]] = mapped_column(JSONB)
+    latitude: Mapped[Optional[Decimal]] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Optional[Decimal]] = mapped_column(Numeric(9, 6))
+    location_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

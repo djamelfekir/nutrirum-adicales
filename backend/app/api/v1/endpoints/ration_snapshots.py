@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from uuid import UUID
@@ -32,6 +33,8 @@ class RationSnapshotCreateIn(BaseModel):
     prices_json: Optional[Dict[str, Any]] = None
     requirements_json: Optional[Dict[str, Any]] = None
     evaluation_json: Optional[Dict[str, Any]] = None
+    latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
+    longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
 
 
 def _serialize(row: SavedRationSnapshot, company_name: Optional[str] = None) -> Dict[str, Any]:
@@ -56,6 +59,9 @@ def _serialize(row: SavedRationSnapshot, company_name: Optional[str] = None) -> 
         "prices_json": row.prices_json or {},
         "requirements_json": row.requirements_json or {},
         "evaluation_json": row.evaluation_json or {},
+        "latitude": float(row.latitude) if row.latitude is not None else None,
+        "longitude": float(row.longitude) if row.longitude is not None else None,
+        "location_at": row.location_at.isoformat() if row.location_at else None,
         "created_at": row.created_at.isoformat() if row.created_at else None,
     }
 
@@ -81,7 +87,24 @@ def create_ration_snapshot(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Sauvegarde une ration complète (simulation ou optimisation) côté serveur PostgreSQL."""
+    """Sauvegarde une ration complète (simulation ou optimisation) côté serveur PostgreSQL avec position GPS."""
+    now = datetime.now(timezone.utc)
+    lat_val: Optional[Decimal] = None
+    lon_val: Optional[Decimal] = None
+    loc_at: Optional[datetime] = None
+
+    if payload.latitude is not None and payload.longitude is not None:
+        lat_val = Decimal(f"{payload.latitude:.6f}")
+        lon_val = Decimal(f"{payload.longitude:.6f}")
+        loc_at = now
+        user.last_latitude = lat_val
+        user.last_longitude = lon_val
+        user.last_location_at = now
+    elif user.last_latitude is not None and user.last_longitude is not None:
+        lat_val = user.last_latitude
+        lon_val = user.last_longitude
+        loc_at = user.last_location_at
+
     row = SavedRationSnapshot(
         tenant_id=user.tenant_id,
         user_id=user.id,
@@ -110,6 +133,9 @@ def create_ration_snapshot(
         prices_json=payload.prices_json,
         requirements_json=payload.requirements_json,
         evaluation_json=payload.evaluation_json,
+        latitude=lat_val,
+        longitude=lon_val,
+        location_at=loc_at,
     )
     db.add(row)
     db.commit()

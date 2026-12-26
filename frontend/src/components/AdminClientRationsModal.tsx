@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Loader2,
+  MapPin,
   Search,
   Sparkles,
   Upload,
@@ -221,7 +222,15 @@ export function AdminClientRationsModal({
                           {[s.company_name, s.farm_name].filter(Boolean).join(" · ")}
                         </div>
                       )}
-                      <div className="mt-0.5 text-[10px] tabular-nums text-slate-400">{dateLabel}</div>
+                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] tabular-nums text-slate-400">
+                        <span>{dateLabel}</span>
+                        {s.latitude != null && s.longitude != null && (
+                          <span className="inline-flex items-center gap-0.5 font-mono text-[9px] font-semibold text-emerald-700">
+                            <MapPin className="h-2.5 w-2.5" />
+                            {s.latitude.toFixed(3)}, {s.longitude.toFixed(3)}
+                          </span>
+                        )}
+                      </div>
                     </button>
                   );
                 })}
@@ -254,6 +263,28 @@ export function AdminClientRationsModal({
                       {selected.user_email ? `(${selected.user_email})` : ""}
                       {selected.farm_name ? ` — Ferme : ${selected.farm_name}` : ""}
                     </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                      {selected.latitude != null && selected.longitude != null ? (
+                        <a
+                          href={`https://www.google.com/maps?q=${selected.latitude},${selected.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-mono font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                          title="Ouvrir la position exacte dans Google Maps"
+                        >
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
+                          <span className="font-sans text-[10px] font-semibold text-emerald-700 underline ms-1">
+                            Google Maps
+                          </span>
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-medium text-slate-500">
+                          <MapPin className="h-3 w-3 shrink-0" />
+                          Position GPS non disponible pour cette formule
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"

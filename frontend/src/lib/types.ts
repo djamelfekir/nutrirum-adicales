@@ -87,6 +87,9 @@ export interface SavedRationSnapshot {
   mode?: "manual" | "optimize";
   profile?: AnimalProfile;
   syncedToServer?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
+  locationAt?: string | null;
 }
 
 export interface NutritionalRequirements {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeftRight,
@@ -214,6 +214,7 @@ export function RationWorkspace() {
   const [authUser, setAuthUser] = useState<AuthMeResponse | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(IS_PROD_MODE);
   const [hydrated, setHydrated] = useState(false);
+  const lastCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
 
   // Modale Super Admin : consultation des formules et optimisations des abonnés
   const [rationsModalOpen, setRationsModalOpen] = useState(false);
@@ -237,6 +238,9 @@ export function RationWorkspace() {
     setAuthUser(me);
     setRequestEmail(me.email);
     localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    if (me.last_latitude !== null && me.last_longitude !== null) {
+      lastCoordsRef.current = { lat: me.last_latitude, lng: me.last_longitude };
+    }
 
     if (me.role === "super_admin") {
       setTier("dev");
@@ -293,6 +297,9 @@ export function RationWorkspace() {
             ? (s.profile_json as unknown as AnimalProfile)
             : undefined),
           syncedToServer: true,
+          latitude: s.latitude ?? null,
+          longitude: s.longitude ?? null,
+          locationAt: s.location_at ?? null,
         }));
         setHistory((prev) => {
           const ids = new Set(mapped.map((m) => m.id));
@@ -339,6 +346,7 @@ export function RationWorkspace() {
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        lastCoordsRef.current = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         updateLocationApi(authToken, pos.coords.latitude, pos.coords.longitude).catch(() => {});
       },
       () => {
@@ -603,6 +611,34 @@ export function RationWorkspace() {
     setQuantities((prev) => ({ ...prev, [code]: Number.isFinite(num) && num >= 0 ? num : 0 }));
   };
 
+  const getCurrentCoordsFast = (): Promise<{ lat: number; lng: number } | null> => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      return Promise.resolve(lastCoordsRef.current);
+    }
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (coords: { lat: number; lng: number } | null) => {
+        if (done) return;
+        done = true;
+        resolve(coords ?? lastCoordsRef.current);
+      };
+      const timer = window.setTimeout(() => finish(lastCoordsRef.current), 3500);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          window.clearTimeout(timer);
+          const fresh = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          lastCoordsRef.current = fresh;
+          finish(fresh);
+        },
+        () => {
+          window.clearTimeout(timer);
+          finish(lastCoordsRef.current);
+        },
+        { enableHighAccuracy: false, timeout: 3500, maximumAge: 2 * 60 * 1000 }
+      );
+    });
+  };
+
   const persistSnapshotToCloud = async (
     name: string,
     modeTag: "manual" | "optimize",
@@ -611,6 +647,7 @@ export function RationWorkspace() {
   ): Promise<ApiRationSnapshot | null> => {
     if (!IS_PROD_MODE || !authToken) return null;
     try {
+      const coords = await getCurrentCoordsFast();
       const pricesSnapshot: Record<string, number> = {};
       for (const ing of visibleIngredients) {
         if ((qtyMap[ing.code] ?? 0) > 0) pricesSnapshot[ing.code] = ing.priceDzdKg;
@@ -635,6 +672,8 @@ export function RationWorkspace() {
           alerts: ev.alerts,
           lines: ev.lines,
         },
+        latitude: coords?.lat,
+        longitude: coords?.lng,
       });
     } catch {
       return null;
@@ -933,7 +972,18 @@ export function RationWorkspace() {
         (saved) => {
           if (saved) {
             setHistory((prev) =>
-              prev.map((h) => (h.id === tempId ? { ...h, id: saved.id, syncedToServer: true } : h))
+              prev.map((h) =>
+                h.id === tempId
+                  ? {
+                      ...h,
+                      id: saved.id,
+                      syncedToServer: true,
+                      latitude: saved.latitude ?? null,
+                      longitude: saved.longitude ?? null,
+                      locationAt: saved.location_at ?? null,
+                    }
+                  : h
+              )
             );
             if (isDev) {
               setClients((prev) =>

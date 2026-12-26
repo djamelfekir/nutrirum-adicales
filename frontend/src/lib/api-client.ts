@@ -64,6 +64,9 @@ export interface ApiRationSnapshot {
   prices_json?: Record<string, number>;
   requirements_json?: Record<string, unknown>;
   evaluation_json?: Record<string, unknown>;
+  latitude?: number | null;
+  longitude?: number | null;
+  location_at?: string | null;
   created_at: string | null;
 }
 
@@ -236,6 +239,8 @@ export async function createRationSnapshotApi(
     prices_json?: Record<string, number>;
     requirements_json?: Record<string, unknown>;
     evaluation_json?: Record<string, unknown>;
+    latitude?: number;
+    longitude?: number;
   }
 ): Promise<ApiRationSnapshot> {
   return apiRequest<ApiRationSnapshot>(

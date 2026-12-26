@@ -318,6 +318,9 @@ CREATE TABLE IF NOT EXISTS saved_ration_snapshots (
     prices_json        JSONB,
     requirements_json  JSONB,
     evaluation_json    JSONB,
+    latitude           NUMERIC(9, 6),
+    longitude          NUMERIC(9, 6),
+    location_at        TIMESTAMPTZ,
     created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_saved_ration_snapshots_tenant

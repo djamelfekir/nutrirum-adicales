@@ -70,6 +70,7 @@ import {
   adminActivateTenantApi,
   adminListTenantsApi,
   fetchMeApi,
+  fetchPaymentContextApi,
   heartbeatApi,
   updateLocationApi,
 } from "@/lib/api-client";
@@ -279,7 +280,9 @@ export function RationWorkspace() {
   };
 
   useEffect(() => {
+    let cancelled = false;
     try {
+      const isManual = localStorage.getItem("nutrirum_locale_manual") === "1";
       const sharedLocale = localStorage.getItem("nutrirum_locale");
       if (
         sharedLocale === "fr" ||
@@ -288,6 +291,15 @@ export function RationWorkspace() {
         sharedLocale === "en"
       ) {
         setLocale(sharedLocale);
+      }
+      if (!isManual) {
+        fetchPaymentContextApi()
+          .then((ctx) => {
+            if (cancelled || !ctx.suggested_locale) return;
+            if (localStorage.getItem("nutrirum_locale_manual") === "1") return;
+            setLocale(ctx.suggested_locale);
+          })
+          .catch(() => {});
       }
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -320,7 +332,20 @@ export function RationWorkspace() {
       // ignore
     }
     setHydrated(true);
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const handleSelectLocale = (next: Locale) => {
+    setLocale(next);
+    try {
+      localStorage.setItem("nutrirum_locale_manual", "1");
+      localStorage.setItem("nutrirum_locale", next);
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (!hydrated) return;
@@ -871,7 +896,7 @@ export function RationWorkspace() {
 
           {/* Ligne 2 mobile / Droite desktop : drapeaux circulaires + INRA/FEDNA */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800 lg:justify-end lg:border-t-0 lg:pt-0">
-            <LanguageSwitcher locale={locale} onChange={setLocale} />
+            <LanguageSwitcher locale={locale} onChange={handleSelectLocale} />
 
             <div className="flex items-center gap-1.5">
               {/* Toggle Mode sombre (desktop uniquement, déjà en ligne 1 sur mobile) */}

@@ -19,8 +19,10 @@ import {
 import { LOCALE_META, Locale } from "@/lib/i18n";
 import { LANDING_COPY } from "@/lib/landing-i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { fetchPaymentContextApi } from "@/lib/api-client";
 
 const LOCALE_KEY = "nutrirum_locale";
+const LOCALE_MANUAL_KEY = "nutrirum_locale_manual";
 const LEGACY_STATE_KEY = "nutrirum_adicales_state_v7";
 const TOKEN_STORAGE_KEY = "nutrirum_auth_token";
 
@@ -49,26 +51,52 @@ export function LandingPage() {
   const dir = LOCALE_META[locale].dir;
   const totalSlides = c.slides.length;
 
-  // Charger langue & état de connexion existants (sans bloquer SSR)
+  // Charger langue & état de connexion existants + auto-détection langue par IP si non choisie manuellement
   useEffect(() => {
+    let cancelled = false;
     try {
+      const isManual = localStorage.getItem(LOCALE_MANUAL_KEY) === "1";
       const savedLocale = localStorage.getItem(LOCALE_KEY);
-      if (savedLocale === "fr" || savedLocale === "ar" || savedLocale === "es" || savedLocale === "en") {
+      if (isManual && (savedLocale === "fr" || savedLocale === "ar" || savedLocale === "es" || savedLocale === "en")) {
         setLocale(savedLocale);
       } else {
-        const legacyRaw = localStorage.getItem(LEGACY_STATE_KEY);
-        if (legacyRaw) {
-          const parsed = JSON.parse(legacyRaw);
-          if (parsed.locale === "fr" || parsed.locale === "ar" || parsed.locale === "es" || parsed.locale === "en") {
-            setLocale(parsed.locale);
+        if (savedLocale === "fr" || savedLocale === "ar" || savedLocale === "es" || savedLocale === "en") {
+          setLocale(savedLocale);
+        } else {
+          const legacyRaw = localStorage.getItem(LEGACY_STATE_KEY);
+          if (legacyRaw) {
+            const parsed = JSON.parse(legacyRaw);
+            if (parsed.locale === "fr" || parsed.locale === "ar" || parsed.locale === "es" || parsed.locale === "en") {
+              setLocale(parsed.locale);
+            }
           }
         }
+        fetchPaymentContextApi()
+          .then((ctx) => {
+            if (cancelled || !ctx.suggested_locale) return;
+            if (localStorage.getItem(LOCALE_MANUAL_KEY) === "1") return;
+            setLocale(ctx.suggested_locale);
+          })
+          .catch(() => {});
       }
       setIsLoggedIn(Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
     } catch {
       // ignore storage errors
     }
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const handleSelectLocale = (next: Locale) => {
+    setLocale(next);
+    try {
+      localStorage.setItem(LOCALE_MANUAL_KEY, "1");
+      localStorage.setItem(LOCALE_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
 
   // Synchroniser <html dir & lang> + persister pour /login et /ration
   useEffect(() => {
@@ -178,7 +206,7 @@ export function LandingPage() {
               </Link>
             </nav>
 
-            <LanguageSwitcher locale={locale} onChange={setLocale} />
+            <LanguageSwitcher locale={locale} onChange={handleSelectLocale} />
 
             <Link
               href={ctaHref}

@@ -143,6 +143,7 @@ export interface PaymentPlanInfo {
 export interface PaymentContextResponse {
   country_code: string | null;
   detection_source: string;
+  suggested_locale?: "fr" | "ar" | "es" | "en";
   currency: "DZD" | "EUR";
   provider: "ccp_baridimob" | "paypal";
   plans: PaymentPlanInfo[];

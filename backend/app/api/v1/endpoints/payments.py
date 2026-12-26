@@ -48,6 +48,34 @@ def _paypal_base_url() -> str:
     return "https://api-m.sandbox.paypal.com"
 
 
+_ES_COUNTRIES = {
+    "ES", "MX", "AR", "CO", "CL", "PE", "EC", "VE", "UY", "PY", "BO",
+    "CR", "PA", "GT", "HN", "SV", "NI", "DO", "CU", "PR", "GQ", "AD",
+}
+_FR_COUNTRIES = {
+    "FR", "BE", "CH", "LU", "MC", "DZ", "MA", "TN", "MR",
+    "SN", "CI", "CM", "ML", "BF", "NE", "TD", "GN", "BJ", "TG",
+    "GA", "CG", "CD", "MG", "DJ", "KM", "BI", "CF", "HT",
+    "RE", "GP", "MQ", "GF", "NC", "PF",
+}
+_AR_COUNTRIES = {
+    "EG", "SA", "AE", "QA", "KW", "OM", "BH", "JO", "LB", "IQ", "SY", "YE", "LY", "SD", "PS",
+}
+
+
+def _suggest_locale(country_code: Optional[str]) -> str:
+    """Langue d'interface par défaut selon l'IP (la devise reste strictement indépendante)."""
+    if not country_code:
+        return "fr"
+    if country_code in _ES_COUNTRIES:
+        return "es"
+    if country_code in _FR_COUNTRIES:
+        return "fr"
+    if country_code in _AR_COUNTRIES:
+        return "ar"
+    return "en"
+
+
 def _resolve_currency_and_provider(country_code: Optional[str]) -> tuple[str, str]:
     """
     Règle stricte basée UNIQUEMENT sur l'adresse IP :
@@ -184,6 +212,7 @@ async def payments_context(request: Request):
     return {
         "country_code": country_code,
         "detection_source": source,
+        "suggested_locale": _suggest_locale(country_code),
         "currency": currency,
         "provider": provider,
         "plans": plans,

@@ -165,7 +165,12 @@ export function AuthScreen({ onAuthenticated, locale = "fr", onChangeLocale }: A
 
         <div className="mt-5 flex items-center justify-center gap-1.5 text-[10px] text-slate-500">
           <Lock className="h-3 w-3" />
-          <span>Accès sécurisé · Sarl Adicales Algerie · www.adicales.com</span>
+          <span>
+            Contact :{" "}
+            <a href="mailto:nutrirum@adicales.com" className="font-semibold text-brand-700 hover:underline">
+              nutrirum@adicales.com
+            </a>
+          </span>
         </div>
       </div>
     </div>

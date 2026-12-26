@@ -63,6 +63,7 @@ import { RationCharts } from "./RationCharts";
 import { AdicalesAdvisor } from "./AdicalesAdvisor";
 import { FieldToolsPanel } from "./FieldToolsPanel";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { ActivationModal } from "./ActivationModal";
 import {
   AuthMeResponse,
   IS_PROD_MODE,
@@ -607,23 +608,23 @@ export function RationWorkspace() {
     flash(`Compte client « ${company} » ajouté (Gratuit).`);
   };
 
-  const handleRequestActivation = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = requestEmail.trim().toLowerCase();
+  const handleRequestActivation = (emailRaw: string, planLabel: string, isTrial: boolean) => {
+    const cleaned = emailRaw.trim().toLowerCase();
     setClients((prev) => {
       const exists = prev.some((c) => c.email === cleaned);
       if (exists) {
         return prev.map((c) =>
-          c.email === cleaned ? { ...c, activationRequested: true } : c
+          c.email === cleaned ? { ...c, activationRequested: true, isTrial } : c
         );
       }
       return [
         {
           id: `client-${Date.now()}`,
           companyName: profile.farmName || "Nouveau client",
-          contactName: "Demande PRO",
+          contactName: isTrial ? "Demande Essai 7j" : `Demande ${planLabel}`,
           email: cleaned,
           plan: "free",
+          isTrial,
           activationRequested: true,
           createdAt: new Date().toLocaleDateString("fr-DZ"),
         },
@@ -632,7 +633,9 @@ export function RationWorkspace() {
     });
     setShowUpgradeModal(false);
     flash(
-      `Demande enregistrée pour ${cleaned} ! Ouvrez l'aperçu « Développeur » → « Admin / Dev » pour activer ce compte en 1 clic.`
+      isTrial
+        ? `Demande d'essai gratuit (7 jours) enregistrée pour ${cleaned}. Contact : nutrirum@adicales.com`
+        : `Demande d'activation « ${planLabel} » enregistrée pour ${cleaned}. Envoyez votre reçu scanné à nutrirum@adicales.com.`
     );
   };
 
@@ -1940,61 +1943,15 @@ export function RationWorkspace() {
         )}
       </main>
 
-      {/* Modal d'activation par code d'abonnement */}
-      {showUpgradeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#77bc1f]/20 text-brand-800">
-                  <KeyRound className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900">
-                    {t.upgradeTitle}
-                  </h3>
-                  <p className="text-[11px] text-slate-500">Sarl Adicales Algerie</p>
-                </div>
-              </div>
-              <button onClick={() => setShowUpgradeModal(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <ul className="mt-4 space-y-1.5 rounded-xl bg-brand-50 p-3 text-xs text-brand-900">
-              <li>✓ Accès aux <strong>15+ matières premières</strong> &amp; aliments personnalisés</li>
-              <li>✓ Normes <strong>INRA (France) &amp; FEDNA (Espagne)</strong></li>
-              <li>✓ <strong>Toutes espèces</strong> &amp; lots illimités (+ TB/TP/logement)</li>
-              <li>✓ Accès à la page <strong>Admin / Vérification nutriments</strong></li>
-              <li>✓ Rapport PDF client <strong>sans filigrane TEST</strong></li>
-            </ul>
-
-            <form onSubmit={handleRequestActivation} className="mt-4 space-y-3">
-              <p className="text-xs text-slate-600">{t.upgradeDesc}</p>
-              <label className="block text-xs font-semibold text-slate-700">
-                {t.upgradeEmailLabel}
-                <input
-                  required
-                  type="email"
-                  value={requestEmail}
-                  onChange={(e) => setRequestEmail(e.target.value)}
-                  placeholder="ex: contact@votre-ferme.dz"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none"
-                />
-              </label>
-              <button
-                type="submit"
-                className="w-full rounded-xl bg-brand-700 py-2.5 text-xs font-bold text-white hover:bg-brand-800"
-              >
-                {t.upgradeSubmit}
-              </button>
-              <p className="text-center text-[10px] text-slate-500">
-                Contact : www.adicales.com — Démo : retrouvez la demande dans la vue <strong>Développeur → Admin / Dev</strong>.
-              </p>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Modal d'activation (Essai gratuit 7j + Formules 3/6/12 mois + reçu par email) */}
+      <ActivationModal
+        open={showUpgradeModal}
+        locale={locale}
+        email={requestEmail}
+        onEmailChange={setRequestEmail}
+        onClose={() => setShowUpgradeModal(false)}
+        onSubmitRequest={handleRequestActivation}
+      />
 
       {/* Navigation basse mobile (tient toujours sur 1 seule ligne) */}
       <nav

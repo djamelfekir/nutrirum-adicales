@@ -264,10 +264,10 @@ export function DevClientsPanel({
                       {t.btnTrial7d}
                     </button>
                     <button
-                      onClick={() => handleActivateWithEmail(c, 30, false)}
+                      onClick={() => handleActivateWithEmail(c, 90, false)}
                       className="rounded-md bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-200 hover:bg-[#77bc1f] hover:text-slate-950"
                     >
-                      {t.btnMonth1}
+                      {locale === "ar" ? "+3 أشهر" : locale === "es" ? "+3 meses" : locale === "en" ? "+3 mo" : "+3 mois"}
                     </button>
                     <button
                       onClick={() => handleActivateWithEmail(c, 180, false)}

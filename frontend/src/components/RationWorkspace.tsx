@@ -58,6 +58,11 @@ import {
   optimizeRationHeuristicLocal,
 } from "@/lib/inra-local";
 import {
+  buildConstraintsForStandard,
+  getIncorporationBound,
+  sortByPriorityIngredients,
+} from "@/lib/incorporation-limits";
+import {
   CURRENCY_OPTIONS,
   DisplayCurrency,
   asFedToDm,
@@ -120,11 +125,13 @@ const STORAGE_KEY = "nutrirum_adicales_state_v7";
 // Ingrédients essentiels accessibles en version GRATUITE (les autres sont réservés PRO)
 const FREE_INGREDIENT_CODES = new Set([
   "ENS_MAIS",
-  "FOIN_GRAM",
+  "FH3010",
   "PAILLE",
-  "MAIS_GR",
-  "TT_SOJA",
-  "CMV_18_6",
+  "DZ_FOIN_AVOINE",
+  "SON_BLE",
+  "CARB_CA",
+  "CR7010",
+  "MN4010",
 ]);
 const FREE_MAX_HEAD_COUNT = 10;
 
@@ -199,14 +206,9 @@ export function RationWorkspace() {
   const [activeListPreset, setActiveListPreset] = useState<Species | "default" | null>("default");
   const [showIngredientPicker, setShowIngredientPicker] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>(INITIAL_QUANTITIES_AS_FED);
-  const [constraints, setConstraints] = useState<Record<string, ConstraintSetting>>({
-    ENS_MAIS: { enabled: true, minValue: "18", maxValue: "32", unit: "kg_as_fed" },
-    FOIN_GRAM: { enabled: true, minValue: "2", maxValue: "6", unit: "kg_as_fed" },
-    PAILLE: { enabled: true, minValue: "0", maxValue: "1.5", unit: "kg_as_fed" },
-    CMV_18_6: { enabled: true, minValue: "0.15", maxValue: "0.30", unit: "kg_as_fed" },
-    UREE_ENC: { enabled: true, minValue: "0", maxValue: "0.10", unit: "kg_as_fed" },
-    CARB_CA: { enabled: true, minValue: "0", maxValue: "0.20", unit: "kg_as_fed" },
-  });
+  const [constraints, setConstraints] = useState<Record<string, ConstraintSetting>>(() =>
+    buildConstraintsForStandard("INRA", INITIAL_INGREDIENTS)
+  );
   const [clients, setClients] = useState<ClientAccountRecord[]>(INITIAL_CLIENTS);
   const [bulkPriceUnit, setBulkPriceUnit] = useState<PriceUnit>("kg");
   const [darkMode, setDarkMode] = useState(false);
@@ -544,7 +546,11 @@ export function RationWorkspace() {
           setActiveListPreset(parsed.activeListPreset);
         }
         if (parsed.quantities) setQuantities(parsed.quantities);
-        if (parsed.constraints) setConstraints(parsed.constraints);
+        if (parsed.constraints) {
+          const loadedStd: NutritionStandard = parsed.standard === "FEDNA" ? "FEDNA" : "INRA";
+          const defaults = buildConstraintsForStandard(loadedStd, INITIAL_INGREDIENTS);
+          setConstraints({ ...defaults, ...parsed.constraints });
+        }
         if (Array.isArray(parsed.clients) && parsed.clients.length > 0) setClients(parsed.clients);
         if (Array.isArray(parsed.history)) setHistory(parsed.history);
         if (parsed.baseline) setBaseline(parsed.baseline);
@@ -610,13 +616,26 @@ export function RationWorkspace() {
     if (isFree && standard === "FEDNA") setStandard("INRA");
   }, [isFree, standard]);
 
+  const handleSwitchStandard = (next: NutritionStandard) => {
+    setStandard(next);
+    setConstraints((prev) => buildConstraintsForStandard(next, ingredients, prev));
+    flash(
+      next === "FEDNA"
+        ? "Norme FEDNA activée — limites min/max d'incorporation mises à jour."
+        : "Norme INRA 2018 activée — limites min/max d'incorporation mises à jour."
+    );
+  };
+
   // Filtrage strict selon abonnement ET sélection personnalisée des matières premières affichées dans Ration
+  // Tri prioritaire : Ensilage de maïs, Foin de luzerne (bouton floral), Paille de blé, Foin d'avoine, Son de blé, puis le reste
   const visibleIngredients = useMemo(() => {
     if (isFree) {
-      return ingredients.filter((i) => FREE_INGREDIENT_CODES.has(i.code));
+      return sortByPriorityIngredients(ingredients.filter((i) => FREE_INGREDIENT_CODES.has(i.code)));
     }
     const allowed = new Set(visibleCodes);
-    return ingredients.filter((i) => allowed.has(i.code) || (quantities[i.code] ?? 0) > 0);
+    return sortByPriorityIngredients(
+      ingredients.filter((i) => allowed.has(i.code) || (quantities[i.code] ?? 0) > 0)
+    );
   }, [isFree, ingredients, visibleCodes, quantities]);
   const lockedIngredientsCount = ingredients.length - visibleIngredients.length;
 
@@ -1447,10 +1466,7 @@ export function RationWorkspace() {
                   {(["INRA", "FEDNA"] as const).map((std) => (
                     <button
                       key={std}
-                      onClick={() => {
-                        setStandard(std);
-                        flash(`Norme de calcul : ${std}.`);
-                      }}
+                      onClick={() => handleSwitchStandard(std)}
                       className={`rounded-md px-2 py-1 transition ${
                         standard === std ? "bg-brand-700 text-white shadow-sm" : "text-slate-600 dark:text-slate-300"
                       }`}
@@ -1824,6 +1840,7 @@ export function RationWorkspace() {
                                 <td className="px-2 py-2 text-right">
                                   <input
                                     type="number" step="0.1" min="0" value={c.minValue} placeholder="0"
+                                    title={getIncorporationBound(effectiveStandard, ing)?.source}
                                     onChange={(e) =>
                                       setConstraints((prev) => ({
                                         ...prev,
@@ -1836,6 +1853,7 @@ export function RationWorkspace() {
                                 <td className="px-2 py-2 text-right">
                                   <input
                                     type="number" step="0.1" min="0" value={c.maxValue} placeholder="auto"
+                                    title={getIncorporationBound(effectiveStandard, ing)?.source}
                                     onChange={(e) =>
                                       setConstraints((prev) => ({
                                         ...prev,
@@ -2131,7 +2149,7 @@ export function RationWorkspace() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <button
                     type="button"
-                    onClick={() => setStandard("INRA")}
+                    onClick={() => handleSwitchStandard("INRA")}
                     className={`rounded-xl border-2 p-3.5 text-start transition ${
                       effectiveStandard === "INRA"
                         ? "border-brand-700 bg-brand-50/70"
@@ -2151,7 +2169,7 @@ export function RationWorkspace() {
 
                   <button
                     type="button"
-                    onClick={() => (isFree ? setShowUpgradeModal(true) : setStandard("FEDNA"))}
+                    onClick={() => (isFree ? setShowUpgradeModal(true) : handleSwitchStandard("FEDNA"))}
                     className={`rounded-xl border-2 p-3.5 text-start transition ${
                       effectiveStandard === "FEDNA"
                         ? "border-brand-700 bg-brand-50/70"

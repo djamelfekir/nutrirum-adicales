@@ -18,15 +18,14 @@ import { IngredientItem, Species } from "./types";
  */
 
 export const DEFAULT_VISIBLE_CODES: string[] = [
-  "ENS_MAIS",
-  "FOIN_GRAM",
-  "PAILLE",
-  "MAIS_GR",
-  "SON_BLE",
-  "TT_COLZA",
-  "TT_SOJA",
-  "CMV_18_6",
-  "CARB_CA",
+  "ENS_MAIS",       // 1. Ensilage de maïs
+  "FH3010",         // 2. Foin de luzerne (bouton floral)
+  "PAILLE",         // 3. Paille de blé
+  "DZ_FOIN_AVOINE", // 4. Foin d'avoine
+  "SON_BLE",        // 5. Son de blé tendre
+  "CARB_CA",        // Carbonate de calcium (CaCO₃ 38%)
+  "CR7010",         // Bicarbonate de sodium (NaHCO₃)
+  "MN4010",         // Chlorure de sodium (Sel NaCl)
 ];
 
 export const SPECIES_PRESET_VISIBLE_CODES: Record<Species, string[]> = {

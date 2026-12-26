@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   Check,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Copy,
   Mail,
@@ -28,6 +29,8 @@ interface DevClientsPanelProps {
     isTrial?: boolean
   ) => void;
   onAddDemoClient: (companyName: string, contactName: string, email: string) => void;
+  onViewClientRations?: (client: ClientAccountRecord) => void;
+  onViewAllRations?: () => void;
   locale?: Locale;
 }
 
@@ -75,6 +78,8 @@ export function DevClientsPanel({
   clients,
   onActivateClient,
   onAddDemoClient,
+  onViewClientRations,
+  onViewAllRations,
   locale = "fr",
 }: DevClientsPanelProps) {
   const t = TRANSLATIONS[locale];
@@ -132,12 +137,24 @@ export function DevClientsPanel({
             <p className="mt-0.5 text-xs text-slate-300">{t.devSub}</p>
           </div>
         </div>
-        {pendingReqCount > 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/40">
-            <Clock className="h-3.5 w-3.5" />
-            {pendingReqCount} demande{pendingReqCount > 1 ? "s" : ""} en attente
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onViewAllRations && (
+            <button
+              type="button"
+              onClick={onViewAllRations}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#77bc1f] px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:opacity-90"
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              Toutes les formules
+            </button>
+          )}
+          {pendingReqCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/40">
+              <Clock className="h-3.5 w-3.5" />
+              {pendingReqCount} demande{pendingReqCount > 1 ? "s" : ""} en attente
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Filtres & recherche */}
@@ -189,6 +206,9 @@ export function DevClientsPanel({
               <th className="px-2 py-2.5 text-center">{locale === "ar" ? "الموقع GPS" : locale === "es" ? "Ubicación GPS" : locale === "en" ? "GPS location" : "Position GPS"}</th>
               <th className="px-2 py-2.5 text-center">{locale === "ar" ? "المدة" : locale === "es" ? "Tiempo" : locale === "en" ? "Time spent" : "Temps passé"}</th>
               <th className="px-2 py-2.5 text-center">{locale === "ar" ? "دخول 30ي" : locale === "es" ? "Accesos 30d" : locale === "en" ? "Logins (30d)" : "Connex. (30j)"}</th>
+              {onViewClientRations && (
+                <th className="px-2 py-2.5 text-center">{locale === "ar" ? "الصيغ" : locale === "es" ? "Fórmulas" : locale === "en" ? "Formulas" : "Formules"}</th>
+              )}
               <th className="px-3 py-2.5 text-right">{locale === "ar" ? "تفعيل" : "Actions 1 clic"}</th>
             </tr>
           </thead>
@@ -255,6 +275,18 @@ export function DevClientsPanel({
                 <td className="px-2 py-2.5 text-center tabular-nums text-[11px] font-bold text-[#9ee146]">
                   {c.loginsLast30d ?? 0}
                 </td>
+                {onViewClientRations && (
+                  <td className="px-2 py-2.5 text-center">
+                    <button
+                      type="button"
+                      onClick={() => onViewClientRations(c)}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[10px] font-bold text-white hover:border-[#77bc1f] hover:text-[#9ee146]"
+                    >
+                      <ClipboardList className="h-3 w-3" />
+                      {c.savedRationsCount ?? 0}
+                    </button>
+                  </td>
+                )}
                 <td className="px-3 py-2.5 text-right">
                   <div className="inline-flex flex-wrap justify-end gap-1.5">
                     <button

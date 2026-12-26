@@ -18,6 +18,7 @@ class RegisterIn(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=150)
     email: EmailStr
     password: str = Field(..., min_length=8)
+    accepted_terms: bool = False
 
 
 class LoginIn(BaseModel):

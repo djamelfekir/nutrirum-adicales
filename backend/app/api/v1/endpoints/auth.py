@@ -49,6 +49,11 @@ class LocationIn(BaseModel):
 
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    if not payload.accepted_terms:
+        raise HTTPException(
+            status_code=400,
+            detail="Vous devez accepter les conditions d'utilisation pour créer un compte.",
+        )
     existing = db.scalar(select(User).where(User.email == payload.email.lower()))
     if existing:
         raise HTTPException(status_code=400, detail="Un compte existe déjà avec cet email")

@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db
-from app.db.models import LicenseKey, Tenant, User, UserLoginEvent
+from app.db.models import LicenseKey, SavedRationSnapshot, Tenant, User, UserLoginEvent
 from app.services.email_service import send_activation_email, send_expiry_reminder_email
 
 router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
@@ -211,6 +211,12 @@ def admin_list_tenants(
     ).all()
     logins_30d_by_tenant = {row[0]: int(row[1]) for row in counts_rows}
 
+    rations_rows = db.execute(
+        select(SavedRationSnapshot.tenant_id, func.count(SavedRationSnapshot.id))
+        .group_by(SavedRationSnapshot.tenant_id)
+    ).all()
+    rations_count_by_tenant = {row[0]: int(row[1]) for row in rations_rows}
+
     return [
         {
             "tenant_id": str(t.id),
@@ -228,6 +234,7 @@ def admin_list_tenants(
             "last_location_at": last_coords_by_tenant[t.id][2] if t.id in last_coords_by_tenant else None,
             "total_active_seconds": total_seconds_by_tenant.get(t.id, 0),
             "logins_last_30d": logins_30d_by_tenant.get(t.id, 0),
+            "saved_rations_count": rations_count_by_tenant.get(t.id, 0),
             "created_at": t.created_at,
         }
         for t in tenants

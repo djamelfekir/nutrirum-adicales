@@ -39,7 +39,32 @@ export interface ApiTenantRow {
   last_location_at: string | null;
   total_active_seconds: number;
   logins_last_30d: number;
+  saved_rations_count?: number;
   created_at: string;
+}
+
+export interface ApiRationSnapshot {
+  id: string;
+  tenant_id: string;
+  company_name?: string | null;
+  user_email?: string | null;
+  user_name?: string | null;
+  name: string;
+  farm_name: string | null;
+  standard: "INRA" | "FEDNA";
+  mode: "manual" | "optimize";
+  head_count: number;
+  cost_per_head_day: number;
+  cost_per_liter_milk: number | null;
+  iofc_per_head_day: number | null;
+  total_dm_kg: number;
+  total_as_fed_kg: number;
+  profile_json: Record<string, unknown>;
+  quantities_json: Record<string, number>;
+  prices_json?: Record<string, number>;
+  requirements_json?: Record<string, unknown>;
+  evaluation_json?: Record<string, unknown>;
+  created_at: string | null;
 }
 
 async function apiRequest<T>(
@@ -74,6 +99,7 @@ export async function registerApi(payload: {
   full_name: string;
   email: string;
   password: string;
+  accepted_terms: boolean;
 }): Promise<string> {
   const data = await apiRequest<{ access_token: string }>("/auth/register", {
     method: "POST",
@@ -186,4 +212,64 @@ export async function capturePayPalOrderApi(
     { method: "POST", body: JSON.stringify({ order_id: orderId }) },
     token
   );
+}
+
+export async function listMyRationSnapshotsApi(token: string): Promise<ApiRationSnapshot[]> {
+  return apiRequest<ApiRationSnapshot[]>("/ration-snapshots/me", { method: "GET" }, token);
+}
+
+export async function createRationSnapshotApi(
+  token: string,
+  payload: {
+    name: string;
+    farm_name?: string;
+    standard: "INRA" | "FEDNA";
+    mode: "manual" | "optimize";
+    head_count: number;
+    cost_per_head_day: number;
+    cost_per_liter_milk: number | null;
+    iofc_per_head_day: number | null;
+    total_dm_kg: number;
+    total_as_fed_kg: number;
+    profile_json: Record<string, unknown>;
+    quantities_json: Record<string, number>;
+    prices_json?: Record<string, number>;
+    requirements_json?: Record<string, unknown>;
+    evaluation_json?: Record<string, unknown>;
+  }
+): Promise<ApiRationSnapshot> {
+  return apiRequest<ApiRationSnapshot>(
+    "/ration-snapshots",
+    { method: "POST", body: JSON.stringify(payload) },
+    token
+  );
+}
+
+export async function deleteRationSnapshotApi(token: string, snapshotId: string): Promise<void> {
+  const res = await fetch(`${API_URL}/ration-snapshots/${encodeURIComponent(snapshotId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`Erreur suppression (${res.status})`);
+  }
+}
+
+export async function adminListTenantRationSnapshotsApi(
+  token: string,
+  tenantId: string
+): Promise<ApiRationSnapshot[]> {
+  return apiRequest<ApiRationSnapshot[]>(
+    `/ration-snapshots/admin/tenants/${encodeURIComponent(tenantId)}`,
+    { method: "GET" },
+    token
+  );
+}
+
+export async function adminListAllRationSnapshotsApi(
+  token: string,
+  search?: string
+): Promise<ApiRationSnapshot[]> {
+  const qs = search && search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+  return apiRequest<ApiRationSnapshot[]>(`/ration-snapshots/admin/all${qs}`, { method: "GET" }, token);
 }

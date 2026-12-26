@@ -17,6 +17,7 @@ export interface ClientAccountRecord {
   lastLongitude?: number;
   totalActiveSeconds?: number;
   loginsLast30d?: number;
+  savedRationsCount?: number;
   activationRequested?: boolean;
   createdAt: string;
 }
@@ -83,6 +84,9 @@ export interface SavedRationSnapshot {
   totalDmKg: number;
   totalAsFedKg: number;
   quantities: Record<string, number>;
+  mode?: "manual" | "optimize";
+  profile?: AnimalProfile;
+  syncedToServer?: boolean;
 }
 
 export interface NutritionalRequirements {

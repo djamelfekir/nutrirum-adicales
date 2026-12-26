@@ -247,3 +247,29 @@ class PaymentTransaction(Base):
     raw_payload: Mapped[Optional[dict]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class SavedRationSnapshot(Base):
+    __tablename__ = "saved_ration_snapshots"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    user_email: Mapped[Optional[str]] = mapped_column(String(255))
+    user_name: Mapped[Optional[str]] = mapped_column(String(255))
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    farm_name: Mapped[Optional[str]] = mapped_column(String(255))
+    standard: Mapped[str] = mapped_column(String(16), nullable=False, default="INRA")
+    mode: Mapped[str] = mapped_column(String(24), nullable=False, default="manual")
+    head_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    cost_per_head_day: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    cost_per_liter_milk: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2))
+    iofc_per_head_day: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 2))
+    total_dm_kg: Mapped[Decimal] = mapped_column(Numeric(10, 3), nullable=False, default=0)
+    total_as_fed_kg: Mapped[Decimal] = mapped_column(Numeric(10, 3), nullable=False, default=0)
+    profile_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    quantities_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    prices_json: Mapped[Optional[dict]] = mapped_column(JSONB)
+    requirements_json: Mapped[Optional[dict]] = mapped_column(JSONB)
+    evaluation_json: Mapped[Optional[dict]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

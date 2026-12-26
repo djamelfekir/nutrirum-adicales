@@ -6,6 +6,7 @@ import { loginApi, registerApi } from "@/lib/api-client";
 
 import { LOCALE_META, Locale, TRANSLATIONS } from "@/lib/i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { TermsModal } from "./TermsModal";
 
 interface AuthScreenProps {
   onAuthenticated: (token: string) => Promise<void>;
@@ -20,12 +21,26 @@ export function AuthScreen({ onAuthenticated, locale = "fr", onChangeLocale }: A
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (mode === "register" && !acceptedTerms) {
+      setError(
+        locale === "ar"
+          ? "يجب قبول شروط الاستخدام للمتابعة."
+          : locale === "es"
+            ? "Debe aceptar las condiciones de uso para continuar."
+            : locale === "en"
+              ? "You must accept the terms of use to continue."
+              : "Vous devez accepter les conditions d'utilisation pour créer votre compte."
+      );
+      return;
+    }
     setLoading(true);
     try {
       const token =
@@ -36,6 +51,7 @@ export function AuthScreen({ onAuthenticated, locale = "fr", onChangeLocale }: A
               full_name: fullName.trim(),
               email: email.trim(),
               password,
+              accepted_terms: true,
             });
       await onAuthenticated(token);
     } catch (err) {
@@ -148,6 +164,44 @@ export function AuthScreen({ onAuthenticated, locale = "fr", onChangeLocale }: A
             />
           </label>
 
+          {mode === "register" && (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] leading-snug text-slate-700">
+              <input
+                type="checkbox"
+                required
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-700 focus:ring-brand-600"
+              />
+              <span>
+                {locale === "ar"
+                  ? "أقرّ بأنني قرأت وأوافق على "
+                  : locale === "es"
+                    ? "He leído y acepto las "
+                    : locale === "en"
+                      ? "I have read and accept the "
+                      : "J'ai lu et j'accepte les "}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setShowTerms(true);
+                  }}
+                  className="font-bold text-brand-700 underline hover:text-brand-800"
+                >
+                  {locale === "ar"
+                    ? "شروط الاستخدام والبيع (بما فيها حفظ الصيغ على الخادم للمزامنة والدعم التقني من ADICALES)"
+                    : locale === "es"
+                      ? "condiciones de uso y venta (incluido el guardado en servidor para sincronización y soporte de ADICALES)"
+                      : locale === "en"
+                        ? "terms of use and sale (including server backup for sync and ADICALES technical support)"
+                        : "conditions d'utilisation et de vente (incluant la sauvegarde sur serveur pour la synchronisation et le support technique ADICALES)"}
+                </button>
+                .
+              </span>
+            </label>
+          )}
+
           {error && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
               {error}
@@ -156,12 +210,22 @@ export function AuthScreen({ onAuthenticated, locale = "fr", onChangeLocale }: A
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || (mode === "register" && !acceptedTerms)}
             className="w-full rounded-xl bg-brand-700 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-brand-800 disabled:opacity-60"
           >
             {loading ? "..." : mode === "login" ? t.authSubmitLogin : t.authSubmitRegister}
           </button>
         </form>
+
+        <TermsModal
+          open={showTerms}
+          locale={locale}
+          onClose={() => setShowTerms(false)}
+          onAccept={() => {
+            setAcceptedTerms(true);
+            setError(null);
+          }}
+        />
 
         <div className="mt-5 flex items-center justify-center gap-1.5 text-[10px] text-slate-500">
           <Lock className="h-3 w-3" />

@@ -1,7 +1,35 @@
 import { Locale } from "./i18n";
 
-export function unitDA(locale: Locale = "fr"): string {
-  return locale === "ar" ? "دج" : "DA";
+export type DisplayCurrency = "DZD" | "EUR" | "USD" | "MAD" | "TND" | "XOF";
+
+export const CURRENCY_OPTIONS: Array<{
+  code: DisplayCurrency;
+  symbol: string;
+  arSymbol: string;
+  label: string;
+}> = [
+  { code: "DZD", symbol: "DA", arSymbol: "دج", label: "DZD — Dinar algérien (DA)" },
+  { code: "EUR", symbol: "€", arSymbol: "€", label: "EUR — Euro (€)" },
+  { code: "USD", symbol: "$", arSymbol: "$", label: "USD — Dollar US ($)" },
+  { code: "MAD", symbol: "DH", arSymbol: "د.م", label: "MAD — Dirham marocain (DH)" },
+  { code: "TND", symbol: "DT", arSymbol: "د.ت", label: "TND — Dinar tunisien (DT)" },
+  { code: "XOF", symbol: "FCFA", arSymbol: "FCFA", label: "XOF — Franc CFA (FCFA)" },
+];
+
+let activeCurrency: DisplayCurrency = "DZD";
+
+export function setDisplayCurrency(code: DisplayCurrency): void {
+  activeCurrency = code;
+}
+
+export function getDisplayCurrency(): DisplayCurrency {
+  return activeCurrency;
+}
+
+export function unitDA(locale: Locale = "fr", currency?: DisplayCurrency): string {
+  const code = currency ?? activeCurrency;
+  const opt = CURRENCY_OPTIONS.find((c) => c.code === code) ?? CURRENCY_OPTIONS[0];
+  return locale === "ar" ? opt.arSymbol : opt.symbol;
 }
 
 export function unitKg(locale: Locale = "fr"): string {
@@ -19,30 +47,29 @@ export function unitDay(locale: Locale = "fr"): string {
 export function formatDA(
   value: number | null | undefined,
   decimals = 2,
-  locale: Locale = "fr"
+  locale: Locale = "fr",
+  currency?: DisplayCurrency
 ): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  const numLocale = locale === "en" ? "en-GB" : locale === "es" ? "es-ES" : "fr-DZ";
-  return `${new Intl.NumberFormat(numLocale, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(value)} ${unitDA(locale)}`;
-}
-
-export function formatMoney(
-  value: number | null | undefined,
-  currency: "DZD" | "EUR" = "DZD",
-  decimals = 0,
-  locale: Locale = "fr"
-): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  if (currency === "DZD") return formatDA(value, decimals, locale);
-  const numLocale = locale === "en" ? "en-GB" : locale === "es" ? "es-ES" : "fr-FR";
+  const code = currency ?? activeCurrency;
+  const numLocale = locale === "en" ? "en-GB" : locale === "es" ? "es-ES" : code === "DZD" ? "fr-DZ" : "fr-FR";
   const formatted = new Intl.NumberFormat(numLocale, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(value);
-  return locale === "en" ? `€${formatted}` : `${formatted} €`;
+  const sym = unitDA(locale, code);
+  if (code === "USD" && locale === "en") return `$${formatted}`;
+  if (code === "EUR" && locale === "en") return `€${formatted}`;
+  return `${formatted} ${sym}`;
+}
+
+export function formatMoney(
+  value: number | null | undefined,
+  currency: DisplayCurrency = "DZD",
+  decimals = 0,
+  locale: Locale = "fr"
+): string {
+  return formatDA(value, decimals, locale, currency);
 }
 
 export function formatNum(

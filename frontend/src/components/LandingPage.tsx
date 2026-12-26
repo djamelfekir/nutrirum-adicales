@@ -283,14 +283,22 @@ export function LandingPage() {
 
             {/* Indicateurs clés */}
             <div className="mt-12 grid max-w-2xl grid-cols-1 gap-4 border-t border-white/15 pt-6 sm:grid-cols-3">
-              {c.heroStats.map((stat) => (
-                <div key={stat.value}>
-                  <div className="text-xl font-extrabold text-[#a7ea4c] sm:text-2xl">
-                    {stat.value}
+              {c.heroStats.map((stat, idx) =>
+                stat.value === "DZD_NONE" ? (
+                  <div key={idx} className="flex items-center">
+                    <div className="text-sm font-extrabold text-[#a7ea4c] sm:text-base">
+                      {stat.label}
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-xs text-slate-300">{stat.label}</div>
-                </div>
-              ))}
+                ) : (
+                  <div key={idx}>
+                    <div className="text-xl font-extrabold text-[#a7ea4c] sm:text-2xl">
+                      {stat.value}
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-300">{stat.label}</div>
+                  </div>
+                )
+              )}
             </div>
           </div>
         </div>

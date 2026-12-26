@@ -55,7 +55,18 @@ import {
   evaluateRationLocal,
   optimizeRationHeuristicLocal,
 } from "@/lib/inra-local";
-import { asFedToDm, formatDA, formatNum, unitDA, unitDay, unitKg, unitL } from "@/lib/format";
+import {
+  CURRENCY_OPTIONS,
+  DisplayCurrency,
+  asFedToDm,
+  formatDA,
+  formatNum,
+  setDisplayCurrency,
+  unitDA,
+  unitDay,
+  unitKg,
+  unitL,
+} from "@/lib/format";
 import {
   LOCALE_META,
   Locale,
@@ -75,14 +86,21 @@ import { FieldToolsPanel } from "./FieldToolsPanel";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { ActivationModal } from "./ActivationModal";
 import { IngredientPickerModal } from "./IngredientPickerModal";
+import { AdminClientRationsModal } from "./AdminClientRationsModal";
 import {
+  ApiRationSnapshot,
   AuthMeResponse,
   IS_PROD_MODE,
   adminActivateTenantApi,
+  adminListAllRationSnapshotsApi,
+  adminListTenantRationSnapshotsApi,
   adminListTenantsApi,
+  createRationSnapshotApi,
+  deleteRationSnapshotApi,
   fetchMeApi,
   fetchPaymentContextApi,
   heartbeatApi,
+  listMyRationSnapshotsApi,
   updateLocationApi,
 } from "@/lib/api-client";
 
@@ -161,6 +179,8 @@ function addDaysFormatted(days: number): string {
 export function RationWorkspace() {
   const [tier, setTier] = useState<AccessTier>("free");
   const [locale, setLocale] = useState<Locale>("fr");
+  const [currency, setCurrency] = useState<DisplayCurrency>("DZD");
+  setDisplayCurrency(currency);
   const [tab, setTab] = useState<TabId>("ration");
   const [mode, setMode] = useState<CalcMode>("manual");
   const [standard, setStandard] = useState<NutritionStandard>("INRA");
@@ -194,6 +214,14 @@ export function RationWorkspace() {
   const [authUser, setAuthUser] = useState<AuthMeResponse | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(IS_PROD_MODE);
   const [hydrated, setHydrated] = useState(false);
+
+  // Modale Super Admin : consultation des formules et optimisations des abonnés
+  const [rationsModalOpen, setRationsModalOpen] = useState(false);
+  const [rationsModalTitle, setRationsModalTitle] = useState("");
+  const [rationsModalSubtitle, setRationsModalSubtitle] = useState<string | undefined>(undefined);
+  const [rationsModalLoading, setRationsModalLoading] = useState(false);
+  const [rationsModalError, setRationsModalError] = useState<string | null>(null);
+  const [rationsModalItems, setRationsModalItems] = useState<ApiRationSnapshot[]>([]);
 
   // Formulaire nouvel ingrédient personnalisé (PRO / DEV)
   const [newIngName, setNewIngName] = useState("");
@@ -233,6 +261,7 @@ export function RationWorkspace() {
           lastLongitude: r.last_longitude ?? undefined,
           totalActiveSeconds: r.total_active_seconds ?? 0,
           loginsLast30d: r.logins_last_30d ?? 0,
+          savedRationsCount: r.saved_rations_count ?? 0,
           createdAt: new Date(r.created_at).toLocaleDateString("fr-DZ"),
         }))
       );
@@ -240,6 +269,39 @@ export function RationWorkspace() {
       setTier("pro");
     } else {
       setTier("free");
+    }
+
+    // Synchro cloud des rations sauvegardées du client connecté
+    try {
+      const serverSnaps = await listMyRationSnapshotsApi(token);
+      if (Array.isArray(serverSnaps) && serverSnaps.length > 0) {
+        const mapped: SavedRationSnapshot[] = serverSnaps.map((s) => ({
+          id: s.id,
+          name: s.name,
+          farmName: s.farm_name || "",
+          standard: s.standard,
+          mode: s.mode,
+          savedAt: s.created_at ? new Date(s.created_at).toLocaleDateString("fr-DZ") : "",
+          headCount: s.head_count,
+          costPerHeadDay: s.cost_per_head_day,
+          costPerLiterMilk: s.cost_per_liter_milk,
+          iofcPerHeadDay: s.iofc_per_head_day,
+          totalDmKg: s.total_dm_kg,
+          totalAsFedKg: s.total_as_fed_kg,
+          quantities: s.quantities_json || {},
+          profile: (s.profile_json && Object.keys(s.profile_json).length > 0
+            ? (s.profile_json as unknown as AnimalProfile)
+            : undefined),
+          syncedToServer: true,
+        }));
+        setHistory((prev) => {
+          const ids = new Set(mapped.map((m) => m.id));
+          const locals = prev.filter((p) => !ids.has(p.id) && !p.syncedToServer);
+          return [...mapped, ...locals].slice(0, 50);
+        });
+      }
+    } catch {
+      // ignore if offline
     }
   };
 
@@ -298,7 +360,16 @@ export function RationWorkspace() {
     let cancelled = false;
     try {
       const isManual = localStorage.getItem("nutrirum_locale_manual") === "1";
+      const isCurrencyManual = localStorage.getItem("nutrirum_currency_manual") === "1";
       const sharedLocale = localStorage.getItem("nutrirum_locale");
+      const savedCurrency = localStorage.getItem("nutrirum_currency") as DisplayCurrency | null;
+      if (
+        savedCurrency &&
+        CURRENCY_OPTIONS.some((c) => c.code === savedCurrency)
+      ) {
+        setCurrency(savedCurrency);
+        setDisplayCurrency(savedCurrency);
+      }
       if (
         sharedLocale === "fr" ||
         sharedLocale === "ar" ||
@@ -307,12 +378,23 @@ export function RationWorkspace() {
       ) {
         setLocale(sharedLocale);
       }
-      if (!isManual) {
+      if (!isManual || !isCurrencyManual) {
         fetchPaymentContextApi()
           .then((ctx) => {
-            if (cancelled || !ctx.suggested_locale) return;
-            if (localStorage.getItem("nutrirum_locale_manual") === "1") return;
-            setLocale(ctx.suggested_locale);
+            if (cancelled) return;
+            if (ctx.suggested_locale && localStorage.getItem("nutrirum_locale_manual") !== "1") {
+              setLocale(ctx.suggested_locale);
+            }
+            if (localStorage.getItem("nutrirum_currency_manual") !== "1") {
+              const autoCur: DisplayCurrency = ctx.country_code === "DZ" ? "DZD" : "EUR";
+              setCurrency(autoCur);
+              setDisplayCurrency(autoCur);
+              try {
+                localStorage.setItem("nutrirum_currency", autoCur);
+              } catch {
+                // ignore
+              }
+            }
           })
           .catch(() => {});
       }
@@ -521,6 +603,44 @@ export function RationWorkspace() {
     setQuantities((prev) => ({ ...prev, [code]: Number.isFinite(num) && num >= 0 ? num : 0 }));
   };
 
+  const persistSnapshotToCloud = async (
+    name: string,
+    modeTag: "manual" | "optimize",
+    qtyMap: Record<string, number>,
+    ev: ReturnType<typeof evaluateRationLocal>
+  ): Promise<ApiRationSnapshot | null> => {
+    if (!IS_PROD_MODE || !authToken) return null;
+    try {
+      const pricesSnapshot: Record<string, number> = {};
+      for (const ing of visibleIngredients) {
+        if ((qtyMap[ing.code] ?? 0) > 0) pricesSnapshot[ing.code] = ing.priceDzdKg;
+      }
+      return await createRationSnapshotApi(authToken, {
+        name,
+        farm_name: profile.farmName || undefined,
+        standard: effectiveStandard,
+        mode: modeTag,
+        head_count: effectiveProfile.headCount,
+        cost_per_head_day: ev.costPerHeadDay,
+        cost_per_liter_milk: ev.costPerLiterMilk,
+        iofc_per_head_day: ev.iofcPerHeadDay,
+        total_dm_kg: ev.totalDmKg,
+        total_as_fed_kg: ev.totalAsFedKg,
+        profile_json: effectiveProfile as unknown as Record<string, unknown>,
+        quantities_json: { ...qtyMap },
+        prices_json: pricesSnapshot,
+        requirements_json: requirements as unknown as Record<string, unknown>,
+        evaluation_json: {
+          coveragePct: ev.coveragePct,
+          alerts: ev.alerts,
+          lines: ev.lines,
+        },
+      });
+    } catch {
+      return null;
+    }
+  };
+
   const handleRunOptimize = () => {
     const optimized = optimizeRationHeuristicLocal(
       effectiveProfile,
@@ -529,10 +649,36 @@ export function RationWorkspace() {
       effectiveQuantities,
       constraints
     );
+    const mergedQty = { ...effectiveQuantities, ...optimized };
     setQuantities((prev) => ({ ...prev, ...optimized }));
     flash(
-      `Ration recalculée selon les normes ${effectiveStandard} au moindre coût (DZD).`
+      `Ration recalculée selon les normes ${effectiveStandard} au moindre coût (${currency}).`
     );
+    // Sauvegarde automatique de l'optimisation côté serveur (historique + vue Super Admin)
+    if (IS_PROD_MODE && authToken) {
+      const optEval = evaluateRationLocal(
+        effectiveProfile,
+        requirements,
+        visibleIngredients,
+        mergedQty
+      );
+      persistSnapshotToCloud(
+        `${rationName.trim() || "Ration"} (Optimisée)`,
+        "optimize",
+        mergedQty,
+        optEval
+      ).then((saved) => {
+        if (saved && isDev) {
+          setClients((prev) =>
+            prev.map((c) =>
+              c.id === saved.tenant_id
+                ? { ...c, savedRationsCount: (c.savedRationsCount ?? 0) + 1 }
+                : c
+            )
+          );
+        }
+      });
+    }
   };
 
   const handleBulkPriceChange = (id: string, inputVal: string) => {
@@ -763,11 +909,13 @@ export function RationWorkspace() {
   };
 
   const handleSaveToHistory = (name: string) => {
+    const tempId = `hist-${Date.now()}`;
     const snap: SavedRationSnapshot = {
-      id: `hist-${Date.now()}`,
+      id: tempId,
       name,
       farmName: profile.farmName,
       standard: effectiveStandard,
+      mode: mode === "optimize" ? "optimize" : "manual",
       savedAt: new Date().toLocaleDateString("fr-DZ"),
       headCount: effectiveProfile.headCount,
       costPerHeadDay: evaluation.costPerHeadDay,
@@ -776,17 +924,120 @@ export function RationWorkspace() {
       totalDmKg: evaluation.totalDmKg,
       totalAsFedKg: evaluation.totalAsFedKg,
       quantities: { ...effectiveQuantities },
+      profile: { ...effectiveProfile },
+      syncedToServer: false,
     };
-    setHistory((prev) => [snap, ...prev].slice(0, 30));
-    flash(`Ration « ${name} » enregistrée dans l'historique.`);
+    setHistory((prev) => [snap, ...prev].slice(0, 50));
+    if (IS_PROD_MODE && authToken) {
+      persistSnapshotToCloud(name, mode === "optimize" ? "optimize" : "manual", effectiveQuantities, evaluation).then(
+        (saved) => {
+          if (saved) {
+            setHistory((prev) =>
+              prev.map((h) => (h.id === tempId ? { ...h, id: saved.id, syncedToServer: true } : h))
+            );
+            if (isDev) {
+              setClients((prev) =>
+                prev.map((c) =>
+                  c.id === saved.tenant_id
+                    ? { ...c, savedRationsCount: (c.savedRationsCount ?? 0) + 1 }
+                    : c
+                )
+              );
+            }
+            flash(`Ration « ${name} » sauvegardée sur votre compte (cloud).`);
+          } else {
+            flash(`Ration « ${name} » enregistrée localement (hors ligne).`);
+          }
+        }
+      );
+    } else {
+      flash(`Ration « ${name} » enregistrée dans l'historique.`);
+    }
+  };
+
+  const handleDeleteFromHistory = (id: string) => {
+    const target = history.find((h) => h.id === id);
+    setHistory((prev) => prev.filter((h) => h.id !== id));
+    if (IS_PROD_MODE && authToken && (target?.syncedToServer || /^[0-9a-f-]{36}$/i.test(id))) {
+      deleteRationSnapshotApi(authToken, id).catch(() => {});
+    }
   };
 
   const handleLoadFromHistory = (snap: SavedRationSnapshot) => {
     setQuantities({ ...snap.quantities });
+    if (snap.profile && !isFree) setProfile({ ...profile, ...snap.profile });
     if (!isFree) setStandard(snap.standard);
     setRationName(snap.name);
+    const activeCodes = Object.entries(snap.quantities)
+      .filter(([, q]) => Number(q) > 0)
+      .map(([c]) => c);
+    if (!isFree && activeCodes.length > 0) {
+      setVisibleCodes((prev) => Array.from(new Set([...prev, ...activeCodes])));
+    }
     setTab("ration");
     flash(`Ration « ${snap.name} » rechargée.`);
+  };
+
+  const handleOpenClientRations = async (client: ClientAccountRecord) => {
+    setRationsModalOpen(true);
+    setRationsModalTitle(`Formules — ${client.companyName}`);
+    setRationsModalSubtitle(`${client.contactName} · ${client.email}`);
+    setRationsModalLoading(true);
+    setRationsModalError(null);
+    setRationsModalItems([]);
+    if (!IS_PROD_MODE || !authToken) {
+      setRationsModalLoading(false);
+      setRationsModalError("Disponible en mode production (connecté au serveur PostgreSQL).");
+      return;
+    }
+    try {
+      const rows = await adminListTenantRationSnapshotsApi(authToken, client.id);
+      setRationsModalItems(rows);
+    } catch (e) {
+      setRationsModalError(e instanceof Error ? e.message : "Erreur de chargement");
+    } finally {
+      setRationsModalLoading(false);
+    }
+  };
+
+  const handleOpenAllRations = async () => {
+    setRationsModalOpen(true);
+    setRationsModalTitle("Toutes les formules des abonnés");
+    setRationsModalSubtitle("200 dernières simulations et optimisations enregistrées sur le serveur");
+    setRationsModalLoading(true);
+    setRationsModalError(null);
+    setRationsModalItems([]);
+    if (!IS_PROD_MODE || !authToken) {
+      setRationsModalLoading(false);
+      setRationsModalError("Disponible en mode production (connecté au serveur PostgreSQL).");
+      return;
+    }
+    try {
+      const rows = await adminListAllRationSnapshotsApi(authToken);
+      setRationsModalItems(rows);
+    } catch (e) {
+      setRationsModalError(e instanceof Error ? e.message : "Erreur de chargement");
+    } finally {
+      setRationsModalLoading(false);
+    }
+  };
+
+  const handleLoadAdminSnapshotIntoWorkspace = (snap: ApiRationSnapshot) => {
+    setQuantities({ ...(snap.quantities_json || {}) });
+    if (snap.profile_json && Object.keys(snap.profile_json).length > 0) {
+      setProfile((prev) => ({ ...prev, ...(snap.profile_json as unknown as Partial<AnimalProfile>) }));
+    }
+    setStandard(snap.standard === "FEDNA" ? "FEDNA" : "INRA");
+    setRationName(snap.name);
+    const activeCodes = Object.entries(snap.quantities_json || {})
+      .filter(([, q]) => Number(q) > 0)
+      .map(([c]) => c);
+    if (activeCodes.length > 0) {
+      setVisibleCodes((prev) => Array.from(new Set([...prev, ...activeCodes])));
+    }
+    setRationsModalOpen(false);
+    setTab("ration");
+    flash(`Formule client « ${snap.name} » chargée dans le calculateur.`);
   };
 
   const handleApplyMoistureFix = (code: string, newAsFedKg: number, newDmPct: number) => {
@@ -1586,7 +1837,7 @@ export function RationWorkspace() {
                             <Edit3 className="h-3 w-3" />
                           </button>
                           <button
-                            onClick={() => setHistory((prev) => prev.filter((h) => h.id !== snap.id))}
+                            onClick={() => handleDeleteFromHistory(snap.id)}
                             className="rounded-lg border border-slate-300 bg-white p-1 text-slate-500 hover:border-red-300 hover:text-red-600 dark:border-slate-600 dark:bg-slate-900"
                             title="Supprimer"
                           >
@@ -1709,6 +1960,62 @@ export function RationWorkspace() {
                     </div>
                     <p className="mt-1 text-[11px] text-slate-600">{t.fednaDesc}</p>
                   </button>
+                </div>
+              </div>
+
+              {/* Sélecteur de monnaie / devise (détection auto IP : DZ → DZD, Europe/hors DZ → EUR) */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      {locale === "ar"
+                        ? "العملة المستخدمة في الحسابات"
+                        : locale === "es"
+                          ? "Moneda de formulación"
+                          : locale === "en"
+                            ? "Formulation currency"
+                            : "Monnaie / Devise de formulation"}
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {locale === "ar"
+                        ? "تُحدَّد تلقائياً حسب بلدك (دج في الجزائر، يورو خارج الجزائر) ويمكنك تغييرها في أي وقت."
+                        : locale === "es"
+                          ? "Se selecciona automáticamente según su país (DZD en Argelia, EUR fuera de Argelia) y puede cambiarla en cualquier momento."
+                          : locale === "en"
+                            ? "Automatically set based on your country (DZD in Algeria, EUR outside Algeria). You can change it anytime."
+                            : "Sélectionnée automatiquement selon votre pays (DZD en Algérie, EUR en Europe / hors Algérie). Modifiable à tout moment."}
+                    </p>
+                  </div>
+                  <select
+                    value={currency}
+                    onChange={(e) => {
+                      const next = e.target.value as DisplayCurrency;
+                      setCurrency(next);
+                      setDisplayCurrency(next);
+                      try {
+                        localStorage.setItem("nutrirum_currency", next);
+                        localStorage.setItem("nutrirum_currency_manual", "1");
+                      } catch {
+                        // ignore
+                      }
+                      flash(
+                        locale === "ar"
+                          ? `تم تغيير العملة إلى ${next}`
+                          : locale === "es"
+                            ? `Moneda cambiada a ${next}`
+                            : locale === "en"
+                              ? `Currency updated to ${next}`
+                              : `Devise enregistrée : ${next}`
+                      );
+                    }}
+                    className="rounded-xl border border-brand-300 bg-brand-50/40 px-3 py-2 text-xs font-bold text-slate-900 focus:border-brand-600 focus:outline-none"
+                  >
+                    {CURRENCY_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -2501,7 +2808,7 @@ export function RationWorkspace() {
             onApplyMoistureFix={handleApplyMoistureFix}
             onSaveToHistory={handleSaveToHistory}
             onLoadFromHistory={handleLoadFromHistory}
-            onDeleteHistory={(id) => setHistory((prev) => prev.filter((h) => h.id !== id))}
+            onDeleteHistory={handleDeleteFromHistory}
           />
         )}
 
@@ -2513,6 +2820,8 @@ export function RationWorkspace() {
                 clients={clients}
                 onActivateClient={handleActivateClient}
                 onAddDemoClient={handleAddDemoClient}
+                onViewClientRations={handleOpenClientRations}
+                onViewAllRations={handleOpenAllRations}
                 locale={locale}
               />
             )}
@@ -2550,6 +2859,19 @@ export function RationWorkspace() {
         onToggleCode={handleToggleVisibleCode}
         onSaveAsDefault={handleSaveDefaultVisibleCodes}
         onClose={() => setShowIngredientPicker(false)}
+      />
+
+      <AdminClientRationsModal
+        open={rationsModalOpen}
+        title={rationsModalTitle}
+        subtitle={rationsModalSubtitle}
+        loading={rationsModalLoading}
+        error={rationsModalError}
+        snapshots={rationsModalItems}
+        ingredients={ingredients}
+        locale={locale}
+        onClose={() => setRationsModalOpen(false)}
+        onLoadIntoWorkspace={handleLoadAdminSnapshotIntoWorkspace}
       />
 
       {/* Modal d'activation (IP DZ: Edahabia/CIB/CCP en DA • Hors DZ: PayPal en EUR • Essai 7j) */}

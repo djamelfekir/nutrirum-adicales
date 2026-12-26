@@ -51,7 +51,7 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
     heroStats: [
       { value: "INRA / FEDNA", label: "Double référentiel scientifique" },
       { value: "+15% à +25%", label: "Performance laitière & GMQ" },
-      { value: "DZD", label: "Optimisation locale en temps réel" },
+      { value: "DZD_NONE", label: "Optimisation locale en temps réel" },
     ],
     marqueeItems: [
       "SARL ADICALES — Expert en nutrition animale, prémix & additifs en Algérie",
@@ -138,7 +138,7 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
     heroStats: [
       { value: "INRA / FEDNA", label: "مرجع علمي مزدوج" },
       { value: "+15% إلى +25%", label: "تحسن في الأداء والإنتاج" },
-      { value: "دج (DZD)", label: "تحسين محلي مباشر للتكلفة" },
+      { value: "DZD_NONE", label: "تحسين محلي مباشر في الوقت الفعلي" },
     ],
     marqueeItems: [
       "SARL ADICALES — خبرة في التغذية الحيوانية، المركزات والإضافات بالجزائر",
@@ -218,7 +218,7 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
     heroStats: [
       { value: "INRA / FEDNA", label: "Doble referencia científica" },
       { value: "+15% a +25%", label: "Mejor eficiencia alimentaria" },
-      { value: "DZD", label: "Optimización local en tiempo real" },
+      { value: "DZD_NONE", label: "Optimización local en tiempo real" },
     ],
     marqueeItems: [
       "SARL ADICALES — Experto en nutrición animal, premix y aditivos en Argelia",
@@ -298,7 +298,7 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
     heroStats: [
       { value: "INRA / FEDNA", label: "Dual scientific standard" },
       { value: "+15% to +25%", label: "Higher feed performance" },
-      { value: "DZD", label: "Real-time local optimization" },
+      { value: "DZD_NONE", label: "Real-time local optimization" },
     ],
     marqueeItems: [
       "SARL ADICALES — Expert in animal nutrition, premixes & additives in Algeria",

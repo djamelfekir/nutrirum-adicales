@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, Loader2, Mail, Sparkles, X } from "lucide-react";
 import { Locale } from "@/lib/i18n";
 import { formatMoney } from "@/lib/format";
@@ -9,7 +9,6 @@ import {
   PaymentPlanId,
   fetchPaymentContextApi,
 } from "@/lib/api-client";
-import { PayPalCheckoutButton } from "./PayPalCheckoutButton";
 
 // Tarifs PRO officiels (utilisés en repli si le backend est momentanément inaccessible)
 export const PRO_PLANS = [
@@ -43,10 +42,11 @@ const COPY = {
     emailLabel: "Email d'inscription de votre compte",
     sendEmailBtn: "Envoyer le reçu CCP / BaridiMob par email",
     submitBtn: "Enregistrer ma demande",
-    payPalTitle: "Paiement sécurisé en euros via PayPal (compte PayPal ou carte bancaire)",
-    payPalLoading: "Chargement de PayPal...",
-    loginRequired:
-      "Connectez-vous à votre compte NutriRum pour payer via PayPal et activer automatiquement votre abonnement.",
+    paypalAccepted: "Paiements acceptés via PayPal",
+    paypalContactMsg: "Pour un abonnement, veuillez contacter par email.",
+    paypalContactHint:
+      "Envoyez-nous l'email d'inscription de votre compte et la formule choisie : nous vous répondrons avec votre lien de paiement PayPal sécurisé.",
+    paypalSendBtn: "Envoyer un email pour le lien PayPal",
     contact: "Contact :",
   },
   ar: {
@@ -69,9 +69,11 @@ const COPY = {
     emailLabel: "البريد الإلكتروني المسجل في حسابك",
     sendEmailBtn: "إرسال إيصال CCP / بريدي موب عبر البريد",
     submitBtn: "تسجيل طلب التفعيل",
-    payPalTitle: "دفع آمن باليورو عبر PayPal (حساب PayPal أو بطاقة بنكية)",
-    payPalLoading: "جاري تحميل PayPal...",
-    loginRequired: "سجّل الدخول إلى حسابك أولاً لإتمام الدفع عبر PayPal وتفعيل الاشتراك تلقائياً.",
+    paypalAccepted: "نقبل الدفع عبر PayPal",
+    paypalContactMsg: "للاشتراك، يرجى التواصل عبر البريد الإلكتروني.",
+    paypalContactHint:
+      "أرسل لنا البريد الإلكتروني المسجل في حسابك والباقة المختارة وسنرسل لك رابط الدفع عبر PayPal مباشرة.",
+    paypalSendBtn: "إرسال بريد للحصول على رابط PayPal",
     contact: "للتواصل:",
   },
   es: {
@@ -94,10 +96,11 @@ const COPY = {
     emailLabel: "Email de registro de su cuenta",
     sendEmailBtn: "Enviar recibo CCP / BaridiMob por email",
     submitBtn: "Registrar mi solicitud",
-    payPalTitle: "Pago seguro en euros con PayPal (cuenta PayPal o tarjeta)",
-    payPalLoading: "Cargando PayPal...",
-    loginRequired:
-      "Inicie sesión en su cuenta NutriRum para pagar con PayPal y activar su suscripción automáticamente.",
+    paypalAccepted: "Pagos aceptados a través de PayPal",
+    paypalContactMsg: "Para una suscripción, por favor contacte por email.",
+    paypalContactHint:
+      "Indíquenos el email de registro de su cuenta y el plan elegido: le enviaremos directamente el enlace de pago seguro de PayPal.",
+    paypalSendBtn: "Enviar email para enlace PayPal",
     contact: "Contacto:",
   },
   en: {
@@ -120,13 +123,83 @@ const COPY = {
     emailLabel: "Your account registration email",
     sendEmailBtn: "Email CCP / BaridiMob receipt",
     submitBtn: "Submit activation request",
-    payPalTitle: "Secure EUR payment via PayPal (PayPal account or card)",
-    payPalLoading: "Loading PayPal...",
-    loginRequired:
-      "Sign in to your NutriRum account to pay via PayPal and activate your subscription automatically.",
+    paypalAccepted: "Payments accepted via PayPal",
+    paypalContactMsg: "For a subscription, please contact us by email.",
+    paypalContactHint:
+      "Send us your account registration email and chosen plan and we will reply directly with your secure PayPal payment link.",
+    paypalSendBtn: "Email us for PayPal payment link",
     contact: "Contact:",
   },
 } as const;
+
+function PayPalBadges({ label }: { label: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-center">
+      <div className="text-[11px] font-bold text-slate-700">{label}</div>
+      <div className="flex flex-wrap items-center justify-center gap-2.5 select-none">
+        {/* Logo PayPal statique (sans redirection) */}
+        <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
+          <svg
+            width="76"
+            height="20"
+            viewBox="0 0 100 26"
+            aria-label="PayPal"
+            role="img"
+          >
+            <text
+              x="0"
+              y="20"
+              fontFamily="Arial, Helvetica, sans-serif"
+              fontWeight="900"
+              fontStyle="italic"
+              fontSize="22"
+              fill="#003087"
+            >
+              Pay
+            </text>
+            <text
+              x="40"
+              y="20"
+              fontFamily="Arial, Helvetica, sans-serif"
+              fontWeight="900"
+              fontStyle="italic"
+              fontSize="22"
+              fill="#0079C1"
+            >
+              Pal
+            </text>
+          </svg>
+        </span>
+
+        {/* Badge Visa */}
+        <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-sm">
+          <svg width="38" height="16" viewBox="0 0 48 18" aria-label="Visa" role="img">
+            <text
+              x="2"
+              y="14"
+              fontFamily="Arial, Helvetica, sans-serif"
+              fontWeight="900"
+              fontStyle="italic"
+              fontSize="15"
+              fill="#1A1F71"
+              letterSpacing="0.5"
+            >
+              VISA
+            </text>
+          </svg>
+        </span>
+
+        {/* Badge Mastercard */}
+        <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2 py-1.5 shadow-sm">
+          <svg width="30" height="18" viewBox="0 0 36 22" aria-label="Mastercard" role="img">
+            <circle cx="13" cy="11" r="9" fill="#EB001B" />
+            <circle cx="23" cy="11" r="9" fill="#F79E1B" fillOpacity="0.88" />
+          </svg>
+        </span>
+      </div>
+    </div>
+  );
+}
 
 interface ActivationModalProps {
   open: boolean;
@@ -143,21 +216,17 @@ export function ActivationModal({
   open,
   locale,
   email,
-  authToken = null,
   onEmailChange,
   onClose,
   onSubmitRequest,
-  onPaymentSuccess,
 }: ActivationModalProps) {
   const [selectedPlan, setSelectedPlan] = useState<ProPlanId>("12m");
   const [ctx, setCtx] = useState<PaymentContextResponse | null>(null);
   const [ctxLoading, setCtxLoading] = useState(true);
-  const [payError, setPayError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setPayError(null);
     setCtxLoading(true);
     fetchPaymentContextApi()
       .then((res) => {
@@ -173,19 +242,6 @@ export function ActivationModal({
       cancelled = true;
     };
   }, [open]);
-
-  const handlePayPalSuccess = useCallback(
-    (expiresAt: string | null) => {
-      setPayError(null);
-      onPaymentSuccess?.("paypal", expiresAt);
-      onClose();
-    },
-    [onPaymentSuccess, onClose]
-  );
-
-  const handlePayPalError = useCallback((message: string) => {
-    setPayError(message);
-  }, []);
 
   if (!open) return null;
 
@@ -213,6 +269,12 @@ export function ActivationModal({
     `Activation NutriRum PRO — Reçu CCP / BaridiMob — ${selectedLabel}`
   )}&body=${encodeURIComponent(
     `Bonjour,\n\nVeuillez trouver en pièce jointe le reçu de versement CCP ou BaridiMob pour l'activation de mon abonnement NutriRum PRO.\n\nEmail d'inscription : ${email}\nFormule choisie : ${selectedLabel}\n\nMerci.`
+  )}`;
+
+  const paypalMailHref = `mailto:${ACTIVATION_EMAIL}?subject=${encodeURIComponent(
+    `Abonnement NutriRum PRO — Lien de paiement PayPal — ${selectedLabel}`
+  )}&body=${encodeURIComponent(
+    `Bonjour,\n\nJe souhaite souscrire à NutriRum PRO via PayPal.\n\nEmail d'inscription : ${email}\nFormule choisie : ${selectedLabel}\n\nMerci de m'envoyer le lien de paiement PayPal.`
   )}`;
 
   const trialMailHref = `mailto:${ACTIVATION_EMAIL}?subject=${encodeURIComponent(
@@ -276,10 +338,7 @@ export function ActivationModal({
                     <button
                       key={plan.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedPlan(plan.id);
-                        setPayError(null);
-                      }}
+                      onClick={() => setSelectedPlan(plan.id)}
                       className={`relative rounded-xl border-2 p-2.5 text-center transition ${
                         active
                           ? "border-brand-700 bg-brand-50 shadow-sm"
@@ -308,14 +367,8 @@ export function ActivationModal({
               ))}
             </ul>
 
-            {payError && (
-              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-800">
-                {payError}
-              </div>
-            )}
-
             {isAlgeria ? (
-              /* Algérie (IP DZ) : UNIQUEMENT reçu CCP ou BaridiMob par email */
+              /* Algérie (IP DZ) : reçu CCP ou BaridiMob par email */
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -356,29 +409,49 @@ export function ActivationModal({
                 </div>
               </form>
             ) : (
-              /* Hors Algérie (IP != DZ) : PayPal EUR (affiché automatiquement dès que les clés PayPal Business sont configurées) */
-              ctx?.paypal_configured &&
-              ctx.paypal_client_id && (
-                <div className="mt-4 space-y-3">
-                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3">
-                    <div className="mb-2 text-[11px] font-bold text-indigo-950">{c.payPalTitle}</div>
-                    {authToken ? (
-                      <PayPalCheckoutButton
-                        clientId={ctx.paypal_client_id}
-                        authToken={authToken}
-                        planId={selectedPlan}
-                        onSuccess={handlePayPalSuccess}
-                        onError={handlePayPalError}
-                        loadingLabel={c.payPalLoading}
-                      />
-                    ) : (
-                      <p className="rounded-lg bg-white p-2.5 text-[11px] text-slate-700">
-                        {c.loginRequired}
-                      </p>
-                    )}
-                  </div>
+              /* Hors Algérie (IP != DZ) : Logo PayPal + Cartes SANS redirection, demande de lien par email */
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onSubmitRequest(email, selectedLabel, false);
+                }}
+                className="mt-4 space-y-3"
+              >
+                <PayPalBadges label={c.paypalAccepted} />
+
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-[11px] leading-relaxed text-amber-950">
+                  <div className="font-extrabold">{c.paypalContactMsg}</div>
+                  <p className="mt-1">{c.paypalContactHint}</p>
                 </div>
-              )
+
+                <label className="block text-xs font-semibold text-slate-700">
+                  {c.emailLabel}
+                  <input
+                    required
+                    type="email"
+                    value={email}
+                    onChange={(e) => onEmailChange(e.target.value)}
+                    placeholder="ex: contact@domain.com"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal focus:border-brand-600 focus:outline-none"
+                  />
+                </label>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <a
+                    href={paypalMailHref}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#003087] px-3 py-2.5 text-center text-xs font-bold text-white shadow-sm hover:bg-[#002366]"
+                  >
+                    <Mail className="h-4 w-4 shrink-0" />
+                    {c.paypalSendBtn}
+                  </a>
+                  <button
+                    type="submit"
+                    className="rounded-xl border border-brand-700 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-50"
+                  >
+                    {c.submitBtn}
+                  </button>
+                </div>
+              </form>
             )}
           </>
         )}

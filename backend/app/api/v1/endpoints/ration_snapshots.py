@@ -10,9 +10,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.subscriptions import require_super_admin
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, get_db
 from app.db.models import SavedRationSnapshot, Tenant, User
-from app.db.session import get_db
 
 router = APIRouter(prefix="/ration-snapshots", tags=["Ration Snapshots"])
 

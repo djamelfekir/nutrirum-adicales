@@ -7,6 +7,17 @@ COMPOSE="docker compose -f docker-compose.prod.yml --env-file .env.prod"
 BACKUP_DIR="${HOME:-.}/nutrirum-backups"
 mkdir -p "$BACKUP_DIR"
 
+on_error() {
+  local exit_code=$?
+  echo ""
+  echo "ERREUR pendant la mise à jour (code $exit_code). État des conteneurs :"
+  $COMPOSE ps || true
+  echo "Derniers logs de nutrirum-api :"
+  $COMPOSE logs --tail 60 backend || true
+  exit "$exit_code"
+}
+trap on_error ERR
+
 # Lecture sûre de POSTGRES_USER / POSTGRES_DB depuis .env.prod
 PG_USER="nutrirum"
 PG_DB="nutrirum"
@@ -53,7 +64,7 @@ $COMPOSE restart caddy
 
 echo "6/6 Vérification de santé de l'API backend..."
 API_OK=0
-for i in $(seq 1 10); do
+for i in $(seq 1 15); do
   if $COMPOSE exec -T backend python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read().decode())" 2>/dev/null; then
     API_OK=1
     break
@@ -69,8 +80,11 @@ fi
 
 docker image prune -f >/dev/null 2>&1 || true
 
+echo "Vérification publique HTTPS (Caddy -> API) :"
+curl -fsS --max-time 10 https://api.nutrirum.adicales.com/health || echo "Attention : Caddy n'a pas encore répondu sur /health."
+echo ""
 echo "Statut des paiements :"
-curl -sS https://api.nutrirum.adicales.com/api/v1/payments/status || true
+curl -sS --max-time 10 https://api.nutrirum.adicales.com/api/v1/payments/status || true
 echo ""
 echo "Mise à jour terminée ! Statut des conteneurs :"
 $COMPOSE ps

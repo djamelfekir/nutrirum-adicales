@@ -2126,69 +2126,6 @@ export function RationWorkspace() {
                     <span className="font-extrabold tabular-nums">
                       {formatNum(requirements.maxIntake, 2)} {requirements.intakeUnit}
                     </span>
-                    <span className="ms-1.5 text-brand-800/80">
-                      (
-                      {effectiveStandard === "INRA"
-                        ? effectiveProfile.species === "dairy_cattle"
-                          ? profile.lactationStage === "dry"
-                            ? `INRA 2018 : (14,25 + 0,015×(PV−600) + (2,5−${(profile.bodyConditionScore ?? 2.5).toFixed(2)})) × 0,88${profile.parityMultiparous ? "" : " × 0,95"}`
-                            : `INRA 2018 : (14,25 + 0,015×(PV−600) + 0,11×Lait + (2,5−${(profile.bodyConditionScore ?? 2.5).toFixed(2)})) × k_stade${profile.parityMultiparous ? "" : " × 0,90"}`
-                          : effectiveProfile.species === "beef_cattle"
-                            ? (() => {
-                                const catKey =
-                                  profile.animalCategory &&
-                                  ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "beef_cattle"
-                                    ? profile.animalCategory
-                                    : "young_bull";
-                                if (catKey === "young_bull") {
-                                  const yb =
-                                    YOUNG_BULL_INRA_2018[profile.youngBullType ?? "dairy_cross"] ??
-                                    YOUNG_BULL_INRA_2018.dairy_cross;
-                                  return `INRA 2018 : ${yb.formulaLabel}`;
-                                }
-                                if (catKey === "steer") return "INRA 2018 : 0,2205 × PV^0,60";
-                                if (catKey === "cull_cow")
-                                  return `INRA 2018 : 3,2 + 0,015×PV − 0,002×PV×(${(profile.bodyConditionScore ?? 2.5).toFixed(2)}−2,5)`;
-                                return "Tab. 9.12 : 0,082 × PV^0,75";
-                              })()
-                            : effectiveProfile.species === "sheep"
-                              ? `${(
-                                  (profile.animalCategory && ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "sheep"
-                                    ? ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]
-                                    : ANIMAL_CATEGORY_DEFAULTS.lamb
-                                  ).inraUeFactor
-                                ).toFixed(3)} × PV^0,75`
-                              : "INRA 2018 : 1,30 + 0,016×(PV−60) + 0,24×Lait"
-                        : effectiveProfile.species === "dairy_cattle"
-                          ? profile.lactationStage === "dry"
-                            ? "2,0 % × PV"
-                            : "0,372×FCM4% + 0,0968×PV^0,75 × k_stade"
-                          : effectiveProfile.species === "beef_cattle"
-                            ? (() => {
-                                const catKey =
-                                  profile.animalCategory &&
-                                  ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "beef_cattle"
-                                    ? profile.animalCategory
-                                    : "young_bull";
-                                const pct =
-                                  catKey === "young_bull"
-                                    ? (
-                                        YOUNG_BULL_INRA_2018[profile.youngBullType ?? "dairy_cross"] ??
-                                        YOUNG_BULL_INRA_2018.dairy_cross
-                                      ).fednaDmiPctLw
-                                    : ANIMAL_CATEGORY_DEFAULTS[catKey].fednaDmiPctLw;
-                                return `FEDNA : ${(pct * 100).toFixed(2).replace(/\.?0+$/, "")} % × PV`;
-                              })()
-                            : effectiveProfile.species === "sheep"
-                              ? `${(
-                                  (profile.animalCategory && ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "sheep"
-                                    ? ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]
-                                    : ANIMAL_CATEGORY_DEFAULTS.lamb
-                                  ).fednaDmiPctLw * 100
-                                ).toFixed(1)} % × PV`
-                              : "3,0 % × PV + 0,35×Lait"}
-                      )
-                    </span>
                   </div>
                 </div>
               </div>

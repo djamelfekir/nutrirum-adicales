@@ -230,7 +230,8 @@ def calculate_requirements(profile: AnimalProfile) -> NutritionalRequirements:
     pdi_need = 2.5 * mw + milk * (1.56 * profile.protein_g_l)
     ca_need = 0.08 * lw + milk * 3.8
     p_need = 0.055 * lw + milk * 2.1
-    ci_uem = (0.08 * mw) + (0.35 * milk)
+    ue_factor = 0.095 if profile.species == Species.GOAT else 0.075
+    ci_uem = (ue_factor * mw) + (0.35 * milk)
 
     return NutritionalRequirements(
         energy_unit="UFL",

@@ -18,6 +18,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Star,
   Sun,
   Trash2,
   Truck,
@@ -39,8 +40,10 @@ import {
 } from "@/lib/types";
 import {
   DEFAULT_ANIMAL_PROFILE,
+  DEFAULT_VISIBLE_CODES,
   INITIAL_INGREDIENTS,
   INITIAL_QUANTITIES_AS_FED,
+  SPECIES_PRESET_VISIBLE_CODES,
   calculateRequirementsLocal,
   evaluateRationLocal,
   optimizeRationHeuristicLocal,
@@ -64,6 +67,7 @@ import { AdicalesAdvisor } from "./AdicalesAdvisor";
 import { FieldToolsPanel } from "./FieldToolsPanel";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { ActivationModal } from "./ActivationModal";
+import { IngredientPickerModal } from "./IngredientPickerModal";
 import {
   AuthMeResponse,
   IS_PROD_MODE,
@@ -157,6 +161,9 @@ export function RationWorkspace() {
   const [rationName, setRationName] = useState("Ration Laitière Standard 28L");
   const [profile, setProfile] = useState<AnimalProfile>(DEFAULT_ANIMAL_PROFILE);
   const [ingredients, setIngredients] = useState<IngredientItem[]>(INITIAL_INGREDIENTS);
+  const [visibleCodes, setVisibleCodes] = useState<string[]>(DEFAULT_VISIBLE_CODES);
+  const [defaultVisibleCodes, setDefaultVisibleCodes] = useState<string[]>(DEFAULT_VISIBLE_CODES);
+  const [showIngredientPicker, setShowIngredientPicker] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>(INITIAL_QUANTITIES_AS_FED);
   const [constraints, setConstraints] = useState<Record<string, ConstraintSetting>>({
     ENS_MAIS: { enabled: true, minValue: "18", maxValue: "32", unit: "kg_as_fed" },
@@ -318,7 +325,33 @@ export function RationWorkspace() {
           setLocale(parsed.locale);
         }
         if (parsed.standard === "INRA" || parsed.standard === "FEDNA") setStandard(parsed.standard);
-        if (Array.isArray(parsed.ingredients) && parsed.ingredients.length > 0) setIngredients(parsed.ingredients);
+        if (Array.isArray(parsed.ingredients) && parsed.ingredients.length > 0) {
+          // Fusion douce : conserve les prix/modifs/aliments perso et ajoute les nouveaux aliments INRA 2018 / FEDNA 2019
+          const savedByCode = new Map<string, IngredientItem>(
+            parsed.ingredients.map((item: IngredientItem) => [item.code, item])
+          );
+          const merged: IngredientItem[] = INITIAL_INGREDIENTS.map((catItem) => {
+            const saved = savedByCode.get(catItem.code);
+            if (!saved) return catItem;
+            return {
+              ...catItem,
+              priceDzdKg: saved.priceDzdKg ?? catItem.priceDzdKg,
+              verificationStatus: saved.verificationStatus ?? catItem.verificationStatus,
+              verifiedAt: saved.verifiedAt,
+            };
+          });
+          const catCodes = new Set(INITIAL_INGREDIENTS.map((i) => i.code));
+          for (const saved of parsed.ingredients as IngredientItem[]) {
+            if (!catCodes.has(saved.code)) merged.push(saved);
+          }
+          setIngredients(merged);
+        }
+        if (Array.isArray(parsed.visibleCodes) && parsed.visibleCodes.length > 0) {
+          setVisibleCodes(parsed.visibleCodes);
+        }
+        if (Array.isArray(parsed.defaultVisibleCodes) && parsed.defaultVisibleCodes.length > 0) {
+          setDefaultVisibleCodes(parsed.defaultVisibleCodes);
+        }
         if (parsed.quantities) setQuantities(parsed.quantities);
         if (parsed.constraints) setConstraints(parsed.constraints);
         if (Array.isArray(parsed.clients) && parsed.clients.length > 0) setClients(parsed.clients);
@@ -353,14 +386,14 @@ export function RationWorkspace() {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          tier, locale, darkMode, profile, standard, ingredients, quantities,
+          tier, locale, darkMode, profile, standard, ingredients, visibleCodes, defaultVisibleCodes, quantities,
           constraints, clients, history, baseline, companyName, rationName,
         })
       );
     } catch {
       // ignore
     }
-  }, [hydrated, tier, locale, darkMode, profile, standard, ingredients, quantities, constraints, clients, history, baseline, companyName, rationName]);
+  }, [hydrated, tier, locale, darkMode, profile, standard, ingredients, visibleCodes, defaultVisibleCodes, quantities, constraints, clients, history, baseline, companyName, rationName]);
 
   // Synchronise direction RTL (Arabe) / LTR (Français, Anglais)
   useEffect(() => {
@@ -389,12 +422,37 @@ export function RationWorkspace() {
     if (isFree && standard === "FEDNA") setStandard("INRA");
   }, [isFree, tab, standard]);
 
-  // Filtrage strict selon abonnement
-  const visibleIngredients = useMemo(
-    () => (isFree ? ingredients.filter((i) => FREE_INGREDIENT_CODES.has(i.code)) : ingredients),
-    [isFree, ingredients]
-  );
+  // Filtrage strict selon abonnement ET sélection personnalisée des matières premières affichées dans Ration
+  const visibleIngredients = useMemo(() => {
+    if (isFree) {
+      return ingredients.filter((i) => FREE_INGREDIENT_CODES.has(i.code));
+    }
+    const allowed = new Set(visibleCodes);
+    return ingredients.filter((i) => allowed.has(i.code) || (quantities[i.code] ?? 0) > 0);
+  }, [isFree, ingredients, visibleCodes, quantities]);
   const lockedIngredientsCount = ingredients.length - visibleIngredients.length;
+
+  const handleToggleVisibleCode = (code: string) => {
+    setVisibleCodes((prev) => {
+      const exists = prev.includes(code);
+      if (exists) {
+        setQuantities((qPrev) => ({ ...qPrev, [code]: 0 }));
+        return prev.filter((c) => c !== code);
+      }
+      return [...prev, code];
+    });
+  };
+
+  const handleSaveDefaultVisibleCodes = (codes: string[]) => {
+    const clean = codes.length > 0 ? Array.from(new Set(codes)) : DEFAULT_VISIBLE_CODES;
+    setDefaultVisibleCodes(clean);
+    flash(`Liste par défaut enregistrée (${clean.length} matières premières).`);
+  };
+
+  const handleApplyPresetCodes = (codes: string[], label: string) => {
+    setVisibleCodes(codes);
+    flash(`Sélection Ration : ${label} (${codes.length} aliments).`);
+  };
 
   // Profil effectif (plafond 10 têtes et bovin laitier en mode Gratuit)
   const effectiveProfile = useMemo<AnimalProfile>(
@@ -1160,6 +1218,33 @@ export function RationWorkspace() {
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
+                  <span className="text-xs font-bold text-slate-700">
+                    {locale === "ar"
+                      ? `المواد الأولية المعروضة (${visibleIngredients.length}/${ingredients.length})`
+                      : locale === "es"
+                        ? `Ingredientes mostrados (${visibleIngredients.length}/${ingredients.length})`
+                        : locale === "en"
+                          ? `Visible ingredients (${visibleIngredients.length}/${ingredients.length})`
+                          : `Matières premières affichées (${visibleIngredients.length}/${ingredients.length})`}
+                  </span>
+                  {!isFree && (
+                    <button
+                      type="button"
+                      onClick={() => setShowIngredientPicker(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-brand-800"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {locale === "ar"
+                        ? "إضافة / إزالة مواد"
+                        : locale === "es"
+                          ? "Añadir / quitar ingredientes"
+                          : locale === "en"
+                            ? "Add / remove ingredients"
+                            : "Ajouter / gérer les ingrédients"}
+                    </button>
+                  )}
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
@@ -1197,11 +1282,26 @@ export function RationWorkspace() {
                         return (
                           <tr key={ing.id} className={qty > 0 ? "bg-emerald-50/30" : ""}>
                             <td className="px-3 py-2">
-                              <div className="font-semibold text-slate-900">
-                                {translateIngredientName(ing.code, ing.name, locale)}
-                              </div>
-                              <div className="text-[10px] text-slate-500">
-                                {translateCategory(ing.category, locale)} · {ing.dmPct}% MS
+                              <div className="flex items-start justify-between gap-1.5">
+                                <div>
+                                  <div className="font-semibold text-slate-900">
+                                    {translateIngredientName(ing.code, ing.name, locale)}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500">
+                                    {translateCategory(ing.category, locale)} · {ing.dmPct}% MS
+                                  </div>
+                                </div>
+                                {!isFree && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleVisibleCode(ing.code)}
+                                    title="Masquer de l'onglet Ration"
+                                    className="mt-0.5 rounded p-0.5 text-slate-300 hover:bg-red-50 hover:text-red-600"
+                                    aria-label="Retirer de la ration"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                             <td className="hidden px-2 py-2 text-right tabular-nums text-slate-500 sm:table-cell">
@@ -1566,17 +1666,7 @@ export function RationWorkspace() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-extrabold text-slate-900">FEDNA (Espagne)</span>
-                      {/* Toggle Mode sombre */}
-            <button
-              onClick={() => setDarkMode((v) => !v)}
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              title={darkMode ? "Mode clair" : "Mode sombre"}
-              aria-label="Mode sombre"
-            >
-              {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            </button>
-
-            {isFree ? (
+                      {isFree ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                           <Lock className="h-3 w-3" /> PRO
                         </span>
@@ -1627,7 +1717,45 @@ export function RationWorkspace() {
                     <select
                       disabled={isFree}
                       value={effectiveProfile.species}
-                      onChange={(e) => setProfile({ ...profile, species: e.target.value as Species })}
+                      onChange={(e) => {
+                        const nextSpecies = e.target.value as Species;
+                        if (nextSpecies === "dairy_cattle") {
+                          setProfile({
+                            ...profile,
+                            species: nextSpecies,
+                            liveWeightKg: 650,
+                            milkYieldL: 28,
+                            fatGL: 38,
+                            proteinGL: 32,
+                            lactationStage: "mid",
+                            targetAdgG: 0,
+                          });
+                        } else if (nextSpecies === "beef_cattle") {
+                          setProfile({
+                            ...profile,
+                            species: nextSpecies,
+                            liveWeightKg: 400,
+                            milkYieldL: 0,
+                            targetAdgG: 1200,
+                          });
+                        } else if (nextSpecies === "sheep") {
+                          setProfile({
+                            ...profile,
+                            species: nextSpecies,
+                            liveWeightKg: 65,
+                            milkYieldL: 0,
+                            targetAdgG: 0,
+                          });
+                        } else {
+                          setProfile({
+                            ...profile,
+                            species: nextSpecies,
+                            liveWeightKg: 55,
+                            milkYieldL: 0,
+                            targetAdgG: 0,
+                          });
+                        }
+                      }}
                       className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100"
                     >
                       <option value="dairy_cattle">{t.speciesDairy}</option>
@@ -1662,53 +1790,57 @@ export function RationWorkspace() {
                       className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
                     />
                   </label>
-                  <label className="text-xs font-semibold text-slate-700">
-                    {t.labelMilk}
-                    <input
-                      type="number" step="0.5" min={0}
-                      value={profile.milkYieldL}
-                      onChange={(e) => setProfile({ ...profile, milkYieldL: Math.max(0, Number(e.target.value)) })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
-                    />
-                  </label>
-                  <label className="text-xs font-semibold text-slate-700">
-                    {locale === "ar" ? `سعر بيع الحليب (${unitDA(locale)}/${unitL(locale)})` : `Prix de vente du lait (${unitDA(locale)}/${unitL(locale)})`}
-                    <input
-                      type="number" step="1" min={0}
-                      value={profile.milkPriceDzdL ?? 90}
-                      onChange={(e) => setProfile({ ...profile, milkPriceDzdL: Math.max(0, Number(e.target.value)) })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
-                    />
-                  </label>
-                  <label className="text-xs font-semibold text-slate-700">
-                    TB (g/L) {isFree && <span className="text-amber-600">· PRO</span>}
-                    <input
-                      disabled={isFree} type="number" step="0.5" value={profile.fatGL}
-                      onChange={(e) => setProfile({ ...profile, fatGL: Math.max(0, Number(e.target.value)) })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums disabled:bg-slate-100"
-                    />
-                  </label>
-                  <label className="text-xs font-semibold text-slate-700">
-                    TP (g/L) {isFree && <span className="text-amber-600">· PRO</span>}
-                    <input
-                      disabled={isFree} type="number" step="0.5" value={profile.proteinGL}
-                      onChange={(e) => setProfile({ ...profile, proteinGL: Math.max(0, Number(e.target.value)) })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums disabled:bg-slate-100"
-                    />
-                  </label>
-                  <label className="text-xs font-semibold text-slate-700">
-                    {t.labelStage} {isFree && <span className="text-amber-600">· PRO</span>}
-                    <select
-                      disabled={isFree} value={profile.lactationStage}
-                      onChange={(e) => setProfile({ ...profile, lactationStage: e.target.value as LactationStage })}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100"
-                    >
-                      <option value="early">{t.stageEarly}</option>
-                      <option value="mid">{t.stageMid}</option>
-                      <option value="late">{t.stageLate}</option>
-                      <option value="dry">{t.stageDry}</option>
-                    </select>
-                  </label>
+                  {effectiveProfile.species === "dairy_cattle" && (
+                    <>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {t.labelMilk}
+                        <input
+                          type="number" step="0.5" min={0}
+                          value={profile.milkYieldL}
+                          onChange={(e) => setProfile({ ...profile, milkYieldL: Math.max(0, Number(e.target.value)) })}
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {locale === "ar" ? `سعر بيع الحليب (${unitDA(locale)}/${unitL(locale)})` : `Prix de vente du lait (${unitDA(locale)}/${unitL(locale)})`}
+                        <input
+                          type="number" step="1" min={0}
+                          value={profile.milkPriceDzdL ?? 90}
+                          onChange={(e) => setProfile({ ...profile, milkPriceDzdL: Math.max(0, Number(e.target.value)) })}
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        TB (g/L) {isFree && <span className="text-amber-600">· PRO</span>}
+                        <input
+                          disabled={isFree} type="number" step="0.5" value={profile.fatGL}
+                          onChange={(e) => setProfile({ ...profile, fatGL: Math.max(0, Number(e.target.value)) })}
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums disabled:bg-slate-100"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        TP (g/L) {isFree && <span className="text-amber-600">· PRO</span>}
+                        <input
+                          disabled={isFree} type="number" step="0.5" value={profile.proteinGL}
+                          onChange={(e) => setProfile({ ...profile, proteinGL: Math.max(0, Number(e.target.value)) })}
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums disabled:bg-slate-100"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {t.labelStage} {isFree && <span className="text-amber-600">· PRO</span>}
+                        <select
+                          disabled={isFree} value={profile.lactationStage}
+                          onChange={(e) => setProfile({ ...profile, lactationStage: e.target.value as LactationStage })}
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100"
+                        >
+                          <option value="early">{t.stageEarly}</option>
+                          <option value="mid">{t.stageMid}</option>
+                          <option value="late">{t.stageLate}</option>
+                          <option value="dry">{t.stageDry}</option>
+                        </select>
+                      </label>
+                    </>
+                  )}
                   <label className="text-xs font-semibold text-slate-700">
                     {t.labelHousing} {isFree && <span className="text-amber-600">· PRO</span>}
                     <select
@@ -1723,6 +1855,115 @@ export function RationWorkspace() {
                   </label>
                 </div>
               </div>
+
+              {/* Sélection permanente & liste par défaut des matières premières affichées dans Ration */}
+              {!isFree && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">
+                        {locale === "ar"
+                          ? "المواد الأولية المعروضة في تبويب العليقة"
+                          : locale === "es"
+                            ? "Materias primas visibles en Ración"
+                            : locale === "en"
+                              ? "Visible ingredients in Ration tab"
+                              : "Matières premières affichées dans Ration"}
+                      </h2>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {visibleCodes.length} / {ingredients.length}{" "}
+                        {locale === "ar"
+                          ? "مفعّلة — لا تعرض الكل إلا ما تحتاجه."
+                          : locale === "es"
+                            ? "activos — muestre solo lo que utiliza."
+                            : locale === "en"
+                              ? "active — display only what you use."
+                              : "actives — n'affichez que les matières premières que vous utilisez."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowIngredientPicker(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-800"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {locale === "ar"
+                        ? "اختيار المواد"
+                        : locale === "es"
+                          ? "Elegir ingredientes"
+                          : locale === "en"
+                            ? "Choose ingredients"
+                            : "Choisir les matières premières"}
+                    </button>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleApplyPresetCodes(SPECIES_PRESET_VISIBLE_CODES.dairy_cattle, t.speciesDairy)
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      {t.speciesDairy}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleApplyPresetCodes(SPECIES_PRESET_VISIBLE_CODES.beef_cattle, t.speciesBeef)
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      {t.speciesBeef}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleApplyPresetCodes(SPECIES_PRESET_VISIBLE_CODES.sheep, t.speciesSheep)
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      {t.speciesSheep}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleApplyPresetCodes(SPECIES_PRESET_VISIBLE_CODES.goat, t.speciesGoat)
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      {t.speciesGoat}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyPresetCodes(defaultVisibleCodes, "Ma liste par défaut")}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                    >
+                      <Star className="h-3 w-3" />
+                      {locale === "ar"
+                        ? "قائمتي الافتراضية"
+                        : locale === "es"
+                          ? "Mi lista por defecto"
+                          : locale === "en"
+                            ? "My default list"
+                            : `Ma liste par défaut (${defaultVisibleCodes.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveDefaultVisibleCodes(visibleCodes)}
+                      className="rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1.5 text-[11px] font-bold text-brand-800 hover:bg-brand-100"
+                    >
+                      {locale === "ar"
+                        ? "حفظ الحالية كافتراضية"
+                        : locale === "es"
+                          ? "Guardar actual como defecto"
+                          : locale === "en"
+                            ? "Save current as default"
+                            : "Définir l'actuelle par défaut"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
 
             <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
@@ -1968,7 +2209,18 @@ export function RationWorkspace() {
         )}
       </main>
 
-      {/* Modal d'activation (IP DZ: CCP/BaridiMob en DA • Hors DZ: PayPal en EUR • Essai 7j) */}
+      <IngredientPickerModal
+        open={showIngredientPicker}
+        locale={locale}
+        standard={effectiveStandard}
+        ingredients={ingredients}
+        visibleCodes={visibleCodes}
+        onToggleCode={handleToggleVisibleCode}
+        onSaveAsDefault={handleSaveDefaultVisibleCodes}
+        onClose={() => setShowIngredientPicker(false)}
+      />
+
+      {/* Modal d'activation (IP DZ: Edahabia/CIB/CCP en DA • Hors DZ: PayPal en EUR • Essai 7j) */}
       <ActivationModal
         open={showUpgradeModal}
         locale={locale}

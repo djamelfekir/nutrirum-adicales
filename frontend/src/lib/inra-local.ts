@@ -26,134 +26,19 @@ export const DEFAULT_ANIMAL_PROFILE: AnimalProfile = {
   targetAdgG: 0,
 };
 
+import {
+  DEFAULT_VISIBLE_CODES,
+  FULL_INGREDIENTS_CATALOG,
+  SPECIES_PRESET_VISIBLE_CODES,
+} from "./inra-fedna-catalog";
+
+export { DEFAULT_VISIBLE_CODES, SPECIES_PRESET_VISIBLE_CODES };
+
 /**
- * Catalogue pré-rempli avec valeurs INRA (France) et valeurs indicatives FEDNA (Espagne).
- * Chaque ligne démarre avec verificationStatus="pending" afin que l'administrateur
- * vérifie/valide les nutriments (ou ajuste selon analyses labo / tables officielles)
- * avant publication.
+ * Catalogue complet issu des tables officielles fournies par l'utilisateur :
+ * INRA 2018 – Ruminants (Systali) & FEDNA 2019 (v. 15.01.2021), converti en base kg MS.
  */
-export const INITIAL_INGREDIENTS: IngredientItem[] = [
-  {
-    id: "ing-1", code: "ENS_MAIS", name: "Ensilage de maïs", category: "forage", isGlobal: true,
-    dmPct: 33, ufl: 0.90, ufv: 0.84, pdinG: 52, pdieG: 69, uel: 1.00, ueb: 1.08, uem: 1.15,
-    crudeFiberPct: 19.0, ndfPct: 41.0, adfPct: 23.0, starchPct: 30.0,
-    fednaEnlMcal: 1.53, fednaEmMcal: 2.52, fednaPbG: 80, fednaPdiaG: 26,
-    caG: 2.2, pG: 2.0, priceDzdKg: 18, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif — vérifier % MS réel du silo.",
-  },
-  {
-    id: "ing-2", code: "ENS_SORGHO", name: "Ensilage de sorgho", category: "forage", isGlobal: true,
-    dmPct: 29, ufl: 0.78, ufv: 0.70, pdinG: 50, pdieG: 62, uel: 1.08, ueb: 1.18, uem: 1.25,
-    crudeFiberPct: 27.0, ndfPct: 54.0, adfPct: 31.0, starchPct: 14.0,
-    fednaEnlMcal: 1.32, fednaEmMcal: 2.20, fednaPbG: 78, fednaPdiaG: 24,
-    caG: 3.5, pG: 2.1, priceDzdKg: 15, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif.",
-  },
-  {
-    id: "ing-3", code: "FOIN_VA", name: "Foin de vesce-avoine", category: "forage", isGlobal: true,
-    dmPct: 86, ufl: 0.70, ufv: 0.62, pdinG: 72, pdieG: 76, uel: 1.08, ueb: 1.15, uem: 1.18,
-    crudeFiberPct: 30.0, ndfPct: 54.0, adfPct: 33.0, starchPct: 3.0,
-    fednaEnlMcal: 1.20, fednaEmMcal: 2.05, fednaPbG: 112, fednaPdiaG: 34,
-    caG: 7.5, pG: 2.6, priceDzdKg: 48, verificationStatus: "pending",
-    sourceNote: "Fourrage local — analyse labo recommandée.",
-  },
-  {
-    id: "ing-4", code: "FOIN_GRAM", name: "Foin de graminées", category: "forage", isGlobal: true,
-    dmPct: 86, ufl: 0.72, ufv: 0.63, pdinG: 55, pdieG: 72, uel: 1.05, ueb: 1.12, uem: 1.20,
-    crudeFiberPct: 31.0, ndfPct: 58.0, adfPct: 34.0, starchPct: 1.0,
-    fednaEnlMcal: 1.22, fednaEmMcal: 2.08, fednaPbG: 88, fednaPdiaG: 28,
-    caG: 5.5, pG: 2.5, priceDzdKg: 42, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif.",
-  },
-  {
-    id: "ing-5", code: "LUZ_DESH", name: "Luzerne déshydratée 17%", category: "forage", isGlobal: true,
-    dmPct: 90, ufl: 0.76, ufv: 0.67, pdinG: 118, pdieG: 94, uel: 0.90, ueb: 0.95, uem: 0.95,
-    crudeFiberPct: 26.5, ndfPct: 44.0, adfPct: 32.0, starchPct: 2.0,
-    fednaEnlMcal: 1.30, fednaEmMcal: 2.15, fednaPbG: 175, fednaPdiaG: 65,
-    caG: 19.0, pG: 2.8, priceDzdKg: 72, verificationStatus: "pending",
-    sourceNote: "Standard luzerne 17% PB.",
-  },
-  {
-    id: "ing-6", code: "PAILLE", name: "Paille de blé", category: "forage", isGlobal: true,
-    dmPct: 88, ufl: 0.42, ufv: 0.31, pdinG: 22, pdieG: 44, uel: 1.65, ueb: 1.80, uem: 2.10,
-    crudeFiberPct: 42.0, ndfPct: 78.0, adfPct: 49.0, starchPct: 1.0,
-    fednaEnlMcal: 0.74, fednaEmMcal: 1.48, fednaPbG: 36, fednaPdiaG: 14,
-    caG: 3.0, pG: 0.8, priceDzdKg: 22, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif.",
-  },
-  {
-    id: "ing-7", code: "MAIS_GR", name: "Maïs grain broyé", category: "concentrate", isGlobal: true,
-    dmPct: 86, ufl: 1.21, ufv: 1.22, pdinG: 82, pdieG: 114, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 2.5, ndfPct: 11.0, adfPct: 3.0, starchPct: 72.0,
-    fednaEnlMcal: 2.06, fednaEmMcal: 3.25, fednaPbG: 88, fednaPdiaG: 48,
-    caG: 0.4, pG: 3.0, priceDzdKg: 58, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif.",
-  },
-  {
-    id: "ing-8", code: "ORGE", name: "Orge aplatie", category: "concentrate", isGlobal: true,
-    dmPct: 87, ufl: 1.09, ufv: 1.08, pdinG: 78, pdieG: 102, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 5.5, ndfPct: 20.0, adfPct: 6.5, starchPct: 59.0,
-    fednaEnlMcal: 1.88, fednaEmMcal: 3.02, fednaPbG: 112, fednaPdiaG: 34,
-    caG: 0.8, pG: 3.8, priceDzdKg: 52, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif.",
-  },
-  {
-    id: "ing-9", code: "SON_BLE", name: "Son de blé", category: "byproduct", isGlobal: true,
-    dmPct: 87, ufl: 0.87, ufv: 0.80, pdinG: 108, pdieG: 89, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 11.0, ndfPct: 45.0, adfPct: 13.5, starchPct: 22.0,
-    fednaEnlMcal: 1.48, fednaEmMcal: 2.48, fednaPbG: 162, fednaPdiaG: 44,
-    caG: 1.5, pG: 11.5, priceDzdKg: 38, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif.",
-  },
-  {
-    id: "ing-10", code: "DRECHES", name: "Drêches de brasserie", category: "byproduct", isGlobal: true,
-    dmPct: 91, ufl: 0.94, ufv: 0.88, pdinG: 182, pdieG: 155, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 16.0, ndfPct: 48.0, adfPct: 21.0, starchPct: 5.0,
-    fednaEnlMcal: 1.62, fednaEmMcal: 2.68, fednaPbG: 265, fednaPdiaG: 140,
-    caG: 3.5, pG: 6.5, priceDzdKg: 62, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif.",
-  },
-  {
-    id: "ing-11", code: "TT_SOJA", name: "Tourteau de soja 48", category: "concentrate", isGlobal: true,
-    dmPct: 88, ufl: 1.18, ufv: 1.19, pdinG: 375, pdieG: 255, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 4.5, ndfPct: 11.0, adfPct: 6.5, starchPct: 2.0,
-    fednaEnlMcal: 2.02, fednaEmMcal: 3.18, fednaPbG: 525, fednaPdiaG: 185,
-    caG: 3.5, pG: 7.0, priceDzdKg: 115, verificationStatus: "pending",
-    sourceNote: "Tourteau soja 47-48% PB base brute.",
-  },
-  {
-    id: "ing-12", code: "TT_COLZA", name: "Tourteau de colza", category: "concentrate", isGlobal: true,
-    dmPct: 89, ufl: 1.04, ufv: 1.02, pdinG: 255, pdieG: 165, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 13.0, ndfPct: 28.0, adfPct: 18.0, starchPct: 2.0,
-    fednaEnlMcal: 1.76, fednaEmMcal: 2.84, fednaPbG: 380, fednaPdiaG: 120,
-    caG: 8.0, pG: 11.5, priceDzdKg: 88, verificationStatus: "pending",
-    sourceNote: "Tables INRA / FEDNA indicatif.",
-  },
-  {
-    id: "ing-13", code: "UREE_ENC", name: "Urée encapsulée", category: "urea_additive", isGlobal: true,
-    dmPct: 99, ufl: 0, ufv: 0, pdinG: 1450, pdieG: 0, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 0, ndfPct: 0, adfPct: 0, starchPct: 0,
-    fednaEnlMcal: 0, fednaEmMcal: 0, fednaPbG: 2550, fednaPdiaG: 0,
-    caG: 0, pG: 0, priceDzdKg: 220, defaultMaxAsFedKg: 0.12, verificationStatus: "pending",
-    sourceNote: "Vérifier fiche technique fournisseur Adicales.",
-  },
-  {
-    id: "ing-14", code: "CMV_18_6", name: "CMV 18/6 VL", category: "mineral_cmv", isGlobal: true,
-    dmPct: 98, ufl: 0, ufv: 0, pdinG: 0, pdieG: 0, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 0, ndfPct: 0, adfPct: 0, starchPct: 0,
-    fednaEnlMcal: 0, fednaEmMcal: 0, fednaPbG: 0, fednaPdiaG: 0,
-    caG: 180, pG: 60, priceDzdKg: 180, defaultMaxAsFedKg: 0.35, verificationStatus: "pending",
-    sourceNote: "Vérifier étiquette prémix/CMV.",
-  },
-  {
-    id: "ing-15", code: "CARB_CA", name: "Carbonate de calcium", category: "mineral_cmv", isGlobal: true,
-    dmPct: 99, ufl: 0, ufv: 0, pdinG: 0, pdieG: 0, uel: 0, ueb: 0, uem: 0,
-    crudeFiberPct: 0, ndfPct: 0, adfPct: 0, starchPct: 0,
-    fednaEnlMcal: 0, fednaEmMcal: 0, fednaPbG: 0, fednaPdiaG: 0,
-    caG: 380, pG: 0, priceDzdKg: 35, defaultMaxAsFedKg: 0.25, verificationStatus: "pending",
-    sourceNote: "Produit Adicales — valider pureté Ca (38%).",
-  },
-];
+export const INITIAL_INGREDIENTS: IngredientItem[] = FULL_INGREDIENTS_CATALOG;
 
 export const INITIAL_QUANTITIES_AS_FED: Record<string, number> = {
   ENS_MAIS: 28.8,
@@ -182,11 +67,12 @@ export function calculateRequirementsLocal(
       const enlProd = p.lactationStage === "dry" ? 2.7 : milk * enlPerL;
       const pbNeed = p.lactationStage === "dry" ? 1350 : 5.6 * mw + milk * (1.8 + 0.025 * p.proteinGL) * 32;
       const pdiaNeed = p.lactationStage === "dry" ? 420 : 2.1 * mw + milk * 24;
-      const stageFactor = p.lactationStage === "early" ? 0.90 : p.lactationStage === "late" ? 1.02 : 1.0;
+      const stageFactor = p.lactationStage === "early" ? 0.85 : p.lactationStage === "late" ? 1.02 : 1.0;
+      const fcm4 = milk * (0.4 + 0.015 * p.fatGL); // Lait corrigé à 4 % MG (NRC 2001 / FEDNA)
       const imsMax =
         p.lactationStage === "dry"
-          ? 12.0 + 0.01 * (lw - 600)
-          : (0.0185 * lw + 0.305 * milk) * stageFactor; // Équation classique NRC/FEDNA kg MS
+          ? 0.02 * lw // 2,0 % du PV (tarissement)
+          : (0.372 * fcm4 + 0.0968 * mw) * stageFactor;
 
       return {
         standard: "FEDNA",
@@ -224,7 +110,7 @@ export function calculateRequirementsLocal(
         caNeedG: round(0.06 * lw + 18 * adgKg, 1),
         pNeedG: round(0.045 * lw + 10 * adgKg, 1),
         intakeUnit: "kg MS",
-        maxIntake: round(0.022 * lw, 1),
+        maxIntake: round(0.026 * lw, 1), // ~2,6 % PV en engraissement (NRC/FEDNA)
         minForagePctDm: 20,
         minCbPctDm: 10,
         minNdfPctDm: 22,
@@ -237,6 +123,7 @@ export function calculateRequirementsLocal(
     }
 
     const milk = Math.max(0, p.milkYieldL);
+    const dmiFactor = p.species === "goat" ? 0.03 : 0.025; // Caprin ~3,0 % PV, Ovin ~2,5 % PV (entretien)
     return {
       standard: "FEDNA",
       energyUnit: "ENl (Mcal)",
@@ -248,7 +135,7 @@ export function calculateRequirementsLocal(
       caNeedG: round(0.08 * lw + milk * 3.8, 1),
       pNeedG: round(0.055 * lw + milk * 2.1, 1),
       intakeUnit: "kg MS",
-      maxIntake: round(0.035 * lw + 0.35 * milk, 1),
+      maxIntake: round(dmiFactor * lw + 0.35 * milk, 1),
       minForagePctDm: 40,
       minCbPctDm: 14,
       minNdfPctDm: 28,
@@ -342,6 +229,7 @@ export function calculateRequirementsLocal(
   }
 
   const milk = Math.max(0, p.milkYieldL);
+  const ueFactor = p.species === "goat" ? 0.095 : 0.075; // Référence INRA : Ovin 75 g/kg PV^0.75 (UEM), Caprin plus élevé
   return {
     standard: "INRA",
     energyUnit: "UFL",
@@ -353,7 +241,7 @@ export function calculateRequirementsLocal(
     caNeedG: round(0.08 * lw + milk * 3.8, 1),
     pNeedG: round(0.055 * lw + milk * 2.1, 1),
     intakeUnit: "UEM",
-    maxIntake: round(0.08 * mw + 0.35 * milk, 2),
+    maxIntake: round(ueFactor * mw + 0.35 * milk, 2),
     minForagePctDm: 40,
     minCbPctDm: 14,
     minNdfPctDm: 28,

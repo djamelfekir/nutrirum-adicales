@@ -251,6 +251,7 @@ export const EXTENDED_CATALOG: IngredientItem[] = [
   fRow("FV4010", "Dactyle pâturé (feuillu)", "forage", 18, 0.94, 0.88, 105, 86, 0.90, 23.0, 48.0, 26.0, 0, 1.58, 2.58, 155, 24, 4.5, 3.6, 7, "INRA 2018 FV4010."),
   fRow("FV5010", "Maïs plante entière verte (pâteux)", "forage", 22, 0.90, 0.89, 50, 68, 0.92, 20.0, 44.0, 24.0, 26.0, 1.52, 2.50, 88, 12, 2.5, 2.2, 11, "INRA 2018 FV5010."),
   fRow("FV6010", "Sorgho fourrager vert", "forage", 20, 0.84, 0.84, 52, 65, 1.00, 27.0, 54.0, 31.0, 10.0, 1.41, 2.34, 90, 12, 3.5, 2.0, 9, "INRA 2018 FV6010."),
+  fRow("DZ_BERSIM", "Bersim vert (trèfle d'Alexandrie)", "forage", 14.0, 0.82, 0.73, 108, 92, 1.02, 22.0, 40.0, 26.0, 1.0, 1.38, 2.28, 180, 38, 16.0, 2.8, 8, "Réf. Feedipedia / INRA Méditerranée — légumineuse d'hiver très appétente (Algérie).", { uel: 0.98, ueb: 1.02, uem: 1.05 }),
 
   // ===== ENSILAGES (INRA 2018) =====
   fRow("FE1010", "Ensilage de maïs (laiteux)", "forage", 28, 0.90, 0.89, 44, 65, 1.00, 21.0, 45.0, 25.0, 24.0, 1.51, 2.48, 82, 12, 2.2, 1.9, 15, "INRA 2018 FE1010."),
@@ -274,6 +275,8 @@ export const EXTENDED_CATALOG: IngredientItem[] = [
   fRow("FH7030", "Paille de triticale", "forage", 88, 0.42, 0.34, 24, 36, 1.58, 40.0, 77.0, 48.0, 1.0, 0.76, 1.42, 48, 5, 3.1, 0.9, 23, "INRA 2018 FH7030."),
   fRow("PAJA_SOSA", "Paille traitée à la soude", "forage", 91.8, 0.63, 0.57, 25, 58, 1.35, 40.4, 76.5, 48.4, 0.8, 1.16, 1.90, 39, 19, 3.1, 1.0, 38, "FEDNA 2019 Paja tratada con sosa (conv. MS 91.8%).", { naG: 19.2, kG: 18.5, clG: 4.2, sG: 1.4 }),
   fRow("PAJA_LENT", "Paille de lentille", "forage", 90.0, 0.50, 0.40, 41, 61, 1.45, 47.8, 66.7, 50.0, 0.0, 0.89, 1.49, 67, 27, 30.0, 0.8, 30, "FEDNA 2019 Paja de lenteja (conv. MS 90%)."),
+  fRow("DZ_FOIN_AVOINE", "Foin d'avoine", "forage", 87.0, 0.66, 0.58, 58, 64, 1.25, 32.0, 60.0, 37.0, 2.0, 1.12, 1.92, 92, 20, 4.0, 2.2, 42, "Réf. Feedipedia / INRA Méditerranée — analyse labo recommandée selon stade de fauche.", { uel: 1.15, ueb: 1.25, uem: 1.35 }),
+  fRow("FP0040", "Paille de blé traitée (urée / ammoniac)", "forage", 88.0, 0.61, 0.51, 62, 67, 1.30, 41.9, 76.6, 50.4, 0.0, 1.08, 1.80, 100, 21, 3.5, 1.0, 32, "INRA 2018 officiel FP0040 (UFL 0.61, UFV 0.51, PDI 67, UEL 1.15, UEB 1.30, UEM 1.70).", { uel: 1.15, ueb: 1.30, uem: 1.70, eePct: 1.5 }),
 
   // ===== ENRUBANNAGES (INRA 2018) =====
   fRow("FW1010", "Enrubannage d'herbe (feuillu)", "forage", 45, 0.90, 0.84, 100, 80, 1.02, 24.0, 48.0, 27.0, 0, 1.51, 2.48, 140, 22, 5.2, 3.0, 32, "INRA 2018 FW1010."),
@@ -300,6 +303,9 @@ export const EXTENDED_CATALOG: IngredientItem[] = [
   fRow("FEDNA_SOJH", "Coques de soja", "byproduct", 88.8, 1.08, 1.07, 84, 109, 0, 39.1, 65.2, 46.4, 5.7, 1.77, 2.78, 129, 38, 5.6, 1.7, 45, "INRA 2018 officiel CP0280 (UFL 1.08, UFV 1.07, PDI 95, PDIA 38)."),
   fRow("FEDNA_ORUJ", "Grignon d'olive épuisé (<5% huile)", "byproduct", 89.3, 0.22, 0.11, 54, 40, 0, 40.2, 70.2, 54.5, 0.0, 0.51, 0.88, 116, 27, 8.6, 1.1, 16, "INRA 2018 officiel CX0140 (UFL 0.22, UFV 0.11, PDI 60, PDIA 27)."),
   fRow("FEDNA_OLIV", "Feuilles d'olivier sèches", "forage", 91.3, 0.35, 0.26, 42, 45, 1.30, 21.1, 47.1, 33.7, 0.0, 0.65, 1.10, 92, 26, 12.0, 1.0, 18, "FEDNA 2019 Hoja de olivo (conv. MS 91.3%)."),
+  fRow("CS0120", "Remoulage de blé tendre", "byproduct", 87.9, 1.04, 1.00, 115, 99, 0, 7.9, 35.1, 10.2, 32.5, 1.86, 2.90, 179, 39, 1.3, 9.4, 42, "INRA 2018 officiel CS0120 (UFL 1.04, UFV 1.00, PDI 93, PDIA 39, BPR +35, Amidon 32.5%).", { eePct: 3.6 }),
+  fRow("DZ_DRECHES_HUM", "Drêches de brasserie humides", "byproduct", 25.0, 0.83, 0.74, 194, 171, 0, 15.6, 57.0, 22.0, 6.4, 1.89, 2.95, 263, 121, 2.5, 5.9, 14, "INRA 2018 officiel CS0340 (base MS) à 25% MS — distribution rapide / ensilage.", { eePct: 3.9 }),
+  fRow("DZ_DATTES", "Rebuts de dattes (entières / écarts de tri)", "byproduct", 84.0, 1.05, 1.03, 22, 58, 0, 6.0, 14.0, 9.0, 0.0, 1.85, 2.88, 35, 10, 1.5, 0.9, 35, "Réf. Feedipedia / ENSA Alger — sucres ~70% MS, pauvre en azote (associer urée/tourteau).", { sugarsPct: 70.0, eePct: 1.0 }),
 
   // ===== PROTÉINES VÉGÉTALES (vérifiés INRA 2018 officiel Quae + PDIN/PDIE 2007/2010) =====
   fRow("CP1010", "Tourteau de soja 46%", "concentrate", 87.7, 1.26, 1.28, 360, 253, 0, 7.1, 14.8, 8.8, 6.8, 2.04, 3.15, 496, 163, 3.9, 7.1, 105, "INRA 2018 officiel CX0230 (UFL 1.26, UFV 1.28, PDI 218, PDIA 163, BPR +224)."),

@@ -163,6 +163,7 @@ export function RationWorkspace() {
   const [ingredients, setIngredients] = useState<IngredientItem[]>(INITIAL_INGREDIENTS);
   const [visibleCodes, setVisibleCodes] = useState<string[]>(DEFAULT_VISIBLE_CODES);
   const [defaultVisibleCodes, setDefaultVisibleCodes] = useState<string[]>(DEFAULT_VISIBLE_CODES);
+  const [activeListPreset, setActiveListPreset] = useState<Species | "default" | null>("default");
   const [showIngredientPicker, setShowIngredientPicker] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>(INITIAL_QUANTITIES_AS_FED);
   const [constraints, setConstraints] = useState<Record<string, ConstraintSetting>>({
@@ -352,6 +353,16 @@ export function RationWorkspace() {
         if (Array.isArray(parsed.defaultVisibleCodes) && parsed.defaultVisibleCodes.length > 0) {
           setDefaultVisibleCodes(parsed.defaultVisibleCodes);
         }
+        if (
+          parsed.activeListPreset === "dairy_cattle" ||
+          parsed.activeListPreset === "beef_cattle" ||
+          parsed.activeListPreset === "sheep" ||
+          parsed.activeListPreset === "goat" ||
+          parsed.activeListPreset === "default" ||
+          parsed.activeListPreset === null
+        ) {
+          setActiveListPreset(parsed.activeListPreset);
+        }
         if (parsed.quantities) setQuantities(parsed.quantities);
         if (parsed.constraints) setConstraints(parsed.constraints);
         if (Array.isArray(parsed.clients) && parsed.clients.length > 0) setClients(parsed.clients);
@@ -386,14 +397,14 @@ export function RationWorkspace() {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          tier, locale, darkMode, profile, standard, ingredients, visibleCodes, defaultVisibleCodes, quantities,
+          tier, locale, darkMode, profile, standard, ingredients, visibleCodes, defaultVisibleCodes, activeListPreset, quantities,
           constraints, clients, history, baseline, companyName, rationName,
         })
       );
     } catch {
       // ignore
     }
-  }, [hydrated, tier, locale, darkMode, profile, standard, ingredients, visibleCodes, defaultVisibleCodes, quantities, constraints, clients, history, baseline, companyName, rationName]);
+  }, [hydrated, tier, locale, darkMode, profile, standard, ingredients, visibleCodes, defaultVisibleCodes, activeListPreset, quantities, constraints, clients, history, baseline, companyName, rationName]);
 
   // Synchronise direction RTL (Arabe) / LTR (Français, Anglais)
   useEffect(() => {
@@ -446,11 +457,13 @@ export function RationWorkspace() {
   const handleSaveDefaultVisibleCodes = (codes: string[]) => {
     const clean = codes.length > 0 ? Array.from(new Set(codes)) : DEFAULT_VISIBLE_CODES;
     setDefaultVisibleCodes(clean);
+    setActiveListPreset("default");
     flash(`Liste par défaut enregistrée (${clean.length} matières premières).`);
   };
 
-  const handleApplyPresetCodes = (codes: string[], label: string) => {
+  const handleApplyPresetCodes = (codes: string[], label: string, presetKey: Species | "default") => {
     setVisibleCodes(codes);
+    setActiveListPreset(presetKey);
     flash(`Sélection Ration : ${label} (${codes.length} aliments).`);
   };
 
@@ -1898,54 +1911,66 @@ export function RationWorkspace() {
                   </div>
 
                   <div className="mt-3 flex flex-wrap gap-2">
+                    {(
+                      [
+                        { key: "dairy_cattle", label: t.speciesDairy },
+                        { key: "beef_cattle", label: t.speciesBeef },
+                        { key: "sheep", label: t.speciesSheep },
+                        { key: "goat", label: t.speciesGoat },
+                      ] as const
+                    ).map((sp) => {
+                      const isActive = activeListPreset === sp.key;
+                      return (
+                        <button
+                          key={sp.key}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() =>
+                            handleApplyPresetCodes(
+                              SPECIES_PRESET_VISIBLE_CODES[sp.key],
+                              sp.label,
+                              sp.key
+                            )
+                          }
+                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                            isActive
+                              ? "border-brand-700 bg-brand-700 text-white shadow-sm ring-2 ring-brand-200"
+                              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          {sp.label}
+                        </button>
+                      );
+                    })}
                     <button
                       type="button"
+                      aria-pressed={activeListPreset === "default"}
                       onClick={() =>
-                        handleApplyPresetCodes(SPECIES_PRESET_VISIBLE_CODES.dairy_cattle, t.speciesDairy)
+                        handleApplyPresetCodes(
+                          defaultVisibleCodes,
+                          locale === "ar"
+                            ? "قائمتي الافتراضية"
+                            : locale === "es"
+                              ? "Mi lista por defecto"
+                              : locale === "en"
+                                ? "My default list"
+                                : "Ma liste par défaut",
+                          "default"
+                        )
                       }
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      {t.speciesDairy}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleApplyPresetCodes(SPECIES_PRESET_VISIBLE_CODES.beef_cattle, t.speciesBeef)
-                      }
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      {t.speciesBeef}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleApplyPresetCodes(SPECIES_PRESET_VISIBLE_CODES.sheep, t.speciesSheep)
-                      }
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      {t.speciesSheep}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleApplyPresetCodes(SPECIES_PRESET_VISIBLE_CODES.goat, t.speciesGoat)
-                      }
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      {t.speciesGoat}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleApplyPresetCodes(defaultVisibleCodes, "Ma liste par défaut")}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                        activeListPreset === "default"
+                          ? "border-amber-500 bg-amber-500 text-white shadow-sm ring-2 ring-amber-200"
+                          : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                      }`}
                     >
                       <Star className="h-3 w-3" />
                       {locale === "ar"
-                        ? "قائمتي الافتراضية"
+                        ? `قائمتي الافتراضية (${defaultVisibleCodes.length})`
                         : locale === "es"
-                          ? "Mi lista por defecto"
+                          ? `Mi lista por defecto (${defaultVisibleCodes.length})`
                           : locale === "en"
-                            ? "My default list"
+                            ? `My default list (${defaultVisibleCodes.length})`
                             : `Ma liste par défaut (${defaultVisibleCodes.length})`}
                     </button>
                     <button
@@ -1962,6 +1987,41 @@ export function RationWorkspace() {
                             : "Définir l'actuelle par défaut"}
                     </button>
                   </div>
+                  {activeListPreset && (
+                    <p className="mt-2.5 rounded-lg bg-brand-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-brand-800">
+                      {locale === "ar"
+                        ? "القائمة المحددة حاليًا: "
+                        : locale === "es"
+                          ? "Lista seleccionada: "
+                          : locale === "en"
+                            ? "Selected list: "
+                            : "Liste sélectionnée : "}
+                      <span className="font-extrabold">
+                        {activeListPreset === "dairy_cattle"
+                          ? t.speciesDairy
+                          : activeListPreset === "beef_cattle"
+                            ? t.speciesBeef
+                            : activeListPreset === "sheep"
+                              ? t.speciesSheep
+                              : activeListPreset === "goat"
+                                ? t.speciesGoat
+                                : locale === "ar"
+                                  ? "قائمتي الافتراضية"
+                                  : locale === "es"
+                                    ? "Mi lista por defecto"
+                                    : locale === "en"
+                                      ? "My default list"
+                                      : "Ma liste par défaut"}
+                      </span>
+                      {locale === "ar"
+                        ? " — اضغط على «اختيار المواد» لتعديلها."
+                        : locale === "es"
+                          ? " — pulse «Elegir ingredientes» para personalizarla."
+                          : locale === "en"
+                            ? " — click “Choose ingredients” to customize it."
+                            : " — cliquez sur « Choisir les matières premières » pour la personnaliser."}
+                    </p>
+                  )}
                 </div>
               )}
             </section>

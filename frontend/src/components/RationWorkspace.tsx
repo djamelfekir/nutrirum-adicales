@@ -1943,14 +1943,21 @@ export function RationWorkspace() {
         )}
       </main>
 
-      {/* Modal d'activation (Essai gratuit 7j + Formules 3/6/12 mois + reçu par email) */}
+      {/* Modal d'activation (IP DZ: CCP/BaridiMob en DA • Hors DZ: PayPal en EUR • Essai 7j) */}
       <ActivationModal
         open={showUpgradeModal}
         locale={locale}
         email={requestEmail}
+        authToken={authToken}
         onEmailChange={setRequestEmail}
         onClose={() => setShowUpgradeModal(false)}
         onSubmitRequest={handleRequestActivation}
+        onPaymentSuccess={(_provider, _expiresAt) => {
+          flash("Paiement confirmé ! Votre abonnement NutriRum PRO est désormais actif.");
+          if (IS_PROD_MODE && authToken) {
+            loadAuthSession(authToken).catch(() => {});
+          }
+        }}
       />
 
       {/* Navigation basse mobile (tient toujours sur 1 seule ligne) */}

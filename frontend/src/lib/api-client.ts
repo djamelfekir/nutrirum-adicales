@@ -130,3 +130,59 @@ export async function adminActivateTenantApi(
     token
   );
 }
+
+export type PaymentPlanId = "3m" | "6m" | "12m";
+
+export interface PaymentPlanInfo {
+  id: PaymentPlanId;
+  duration_days: number;
+  price: number;
+  currency: "DZD" | "EUR";
+}
+
+export interface PaymentContextResponse {
+  country_code: string | null;
+  detection_source: string;
+  currency: "DZD" | "EUR";
+  provider: "ccp_baridimob" | "paypal";
+  plans: PaymentPlanInfo[];
+  paypal_configured: boolean;
+  paypal_mode: string;
+  paypal_client_id: string;
+}
+
+export async function fetchPaymentContextApi(): Promise<PaymentContextResponse> {
+  return apiRequest<PaymentContextResponse>("/payments/context", { method: "GET" });
+}
+
+export async function createPayPalOrderApi(
+  token: string,
+  planId: PaymentPlanId
+): Promise<{
+  order_id: string;
+  transaction_id: string;
+  amount: number;
+  currency: "EUR";
+}> {
+  return apiRequest(
+    "/payments/paypal/create-order",
+    { method: "POST", body: JSON.stringify({ plan_id: planId }) },
+    token
+  );
+}
+
+export async function capturePayPalOrderApi(
+  token: string,
+  orderId: string
+): Promise<{
+  status: string;
+  activated?: boolean;
+  already_paid?: boolean;
+  expires_at: string | null;
+}> {
+  return apiRequest(
+    "/payments/paypal/capture-order",
+    { method: "POST", body: JSON.stringify({ order_id: orderId }) },
+    token
+  );
+}

@@ -29,6 +29,22 @@ export function formatDA(
   }).format(value)} ${unitDA(locale)}`;
 }
 
+export function formatMoney(
+  value: number | null | undefined,
+  currency: "DZD" | "EUR" = "DZD",
+  decimals = 0,
+  locale: Locale = "fr"
+): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  if (currency === "DZD") return formatDA(value, decimals, locale);
+  const numLocale = locale === "en" ? "en-GB" : locale === "es" ? "es-ES" : "fr-FR";
+  const formatted = new Intl.NumberFormat(numLocale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(value);
+  return locale === "en" ? `€${formatted}` : `${formatted} €`;
+}
+
 export function formatNum(
   value: number | null | undefined,
   decimals = 2,

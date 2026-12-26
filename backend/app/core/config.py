@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
     APP_PUBLIC_URL: str = "http://localhost:3000"
 
+    # Paiement International EUR (PayPal Orders v2 — IP hors Algérie)
+    PAYPAL_CLIENT_ID: str = ""
+    PAYPAL_CLIENT_SECRET: str = ""
+    PAYPAL_WEBHOOK_ID: str = ""
+    PAYPAL_MODE: str = "sandbox"  # "sandbox" | "live"
+
+    # Géolocalisation IP (CF-IPCountry > GeoLite2 > ipwho.is en cache 24h)
+    GEOIP_DB_PATH: str = ""
+    GEOIP_HTTP_FALLBACK: bool = True
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

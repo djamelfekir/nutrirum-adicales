@@ -228,3 +228,22 @@ class LicenseKey(Base):
     redeemed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     note: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PaymentTransaction(Base):
+    __tablename__ = "payment_transactions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("tenants.id", ondelete="SET NULL"))
+    user_email: Mapped[Optional[str]] = mapped_column(String(255))
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    external_id: Mapped[Optional[str]] = mapped_column(String(150), unique=True)
+    plan_id: Mapped[str] = mapped_column(String(20), nullable=False)
+    duration_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    country_code: Mapped[Optional[str]] = mapped_column(String(2))
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending", server_default="pending")
+    raw_payload: Mapped[Optional[dict]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))

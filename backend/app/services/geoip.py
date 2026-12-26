@@ -106,19 +106,27 @@ def _lookup_maxmind(ip: str) -> Optional[str]:
 
 
 async def _lookup_http_api(ip: str) -> Optional[str]:
-    url = f"https://ipwho.is/{ip}?fields=success,country_code"
-    try:
-        async with httpx.AsyncClient(timeout=2.5) as client:
-            res = await client.get(url)
-            if res.status_code != 200:
-                return None
-            data = res.json()
-            if data.get("success") is False:
-                return None
-            return _normalize_country(data.get("country_code"))
-    except Exception as exc:
-        logger.debug("Lookup IP HTTPS indisponible pour %s : %s", ip, exc)
-        return None
+    """Interroge jusqu'à 3 services GeoIP gratuits sans clé (timeout court)."""
+    providers = (
+        (f"https://ipwho.is/{ip}?fields=success,country_code", "country_code", True),
+        (f"https://api.country.is/{ip}", "country", False),
+        (f"https://get.geojs.io/v1/ip/country/{ip}.json", "country", False),
+    )
+    async with httpx.AsyncClient(timeout=2.5) as client:
+        for url, key, check_success in providers:
+            try:
+                res = await client.get(url)
+                if res.status_code != 200:
+                    continue
+                data = res.json()
+                if check_success and data.get("success") is False:
+                    continue
+                code = _normalize_country(data.get(key))
+                if code:
+                    return code
+            except Exception as exc:
+                logger.debug("Lookup IP %s indisponible pour %s : %s", url, ip, exc)
+    return None
 
 
 async def detect_country(request: Request) -> tuple[Optional[str], str, Optional[str]]:

@@ -80,7 +80,7 @@ export const STANDARD_INCORPORATION_LIMITS: Record<
     // Azote non protéique, tampons & minéraux
     UREE_ENC: { min: 0, max: 0.12, source: "INRA — max 80–120 g/VL/j" },
     CARB_CA: { min: 0, max: 0.25, source: "INRA 2018 — CaCO3 correcteur Ca" },
-    CR7010: { min: 0.1, max: 0.25, source: "INRA 2018 p. 256 — 5 à 20 g/kg MS (100–250 g/VL/j)" },
+    CR7010: { min: 0, max: 0.25, source: "INRA 2018 p. 256 — 5 à 20 g/kg MS (0–250 g/VL/j)" },
     AD2010: { min: 0, max: 0.25, source: "INRA 2018 — tampon NaHCO3 + MgO" },
     MN4010: { min: 0, max: 0.08, source: "INRA 2018 — sel NaCl" },
     MN2010: { min: 0, max: 0.2, source: "INRA 2018 — DCP 18%" },
@@ -142,7 +142,7 @@ export const STANDARD_INCORPORATION_LIMITS: Record<
     // Azote non protéique, tampons & minéraux
     UREE_ENC: { min: 0, max: 0.1, source: "FEDNA — urea max ~100 g/VL/j (NNP)" },
     CARB_CA: { min: 0, max: 0.2, source: "FEDNA — carbonato cálcico" },
-    CR7010: { min: 0.1, max: 0.22, source: "FEDNA — bicarbonato sódico (tampon ruminal)" },
+    CR7010: { min: 0, max: 0.22, source: "FEDNA — bicarbonato sódico (tampon ruminal, 0–220 g/VL/j)" },
     AD2010: { min: 0, max: 0.22, source: "FEDNA — tampón NaHCO3 + MgO" },
     MN4010: { min: 0, max: 0.1, source: "FEDNA — sal NaCl" },
     MN2010: { min: 0, max: 0.2, source: "FEDNA — fosfato bicálcico DCP" },

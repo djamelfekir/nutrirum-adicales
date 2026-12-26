@@ -144,35 +144,11 @@ function AlgeriaPaymentBadges({ label }: { label: string }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-center">
       <div className="text-[11px] font-bold text-slate-700">{label}</div>
-      <div className="flex flex-wrap items-center justify-center gap-2.5 select-none">
-        {/* Badge Edahabia (Algérie Poste — sans redirection) */}
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-gradient-to-r from-[#00338D] to-[#0B4EA2] px-3 py-1.5 shadow-sm">
-          <svg width="20" height="14" viewBox="0 0 24 16" aria-hidden="true">
-            <rect x="1" y="1" width="22" height="14" rx="2.5" fill="#F5C518" stroke="#D4A017" strokeWidth="1" />
-            <rect x="4" y="5" width="6" height="5" rx="1" fill="#00338D" opacity="0.25" />
-            <line x1="12" y1="5" x2="20" y2="5" stroke="#00338D" strokeWidth="1.2" />
-            <line x1="12" y1="9" x2="18" y2="9" stroke="#00338D" strokeWidth="1.2" />
-          </svg>
-          <span className="text-[11px] font-extrabold tracking-wide text-[#F5C518]">
-            EDAHABIA
-          </span>
-        </span>
-
-        {/* Badge CIB (Interbancaire Algérie — sans redirection) */}
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 shadow-sm">
-          <svg width="20" height="14" viewBox="0 0 24 16" aria-hidden="true">
-            <rect x="1" y="1" width="22" height="14" rx="2.5" fill="#006633" />
-            <circle cx="17" cy="8" r="3.5" fill="#E31B23" opacity="0.9" />
-            <rect x="4" y="5" width="5" height="6" rx="0.8" fill="#FFFFFF" opacity="0.85" />
-          </svg>
-          <span className="text-[11px] font-black tracking-wider text-[#006633]">CIB</span>
-        </span>
-
-        {/* Badge CCP / BaridiMob */}
-        <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-extrabold text-slate-700 shadow-sm">
-          CCP • BaridiMob
-        </span>
-      </div>
+      <img
+        src="/images/cib-edahabia.png"
+        alt="CIB — Algérie Poste Edahabia"
+        className="h-16 w-auto select-none object-contain sm:h-20"
+      />
     </div>
   );
 }

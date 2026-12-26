@@ -36,6 +36,9 @@ class AnimalProfile:
     protein_g_l: float = 32.0
     lactation_stage: LactationStage = LactationStage.MID
     target_adg_g: float = 0.0
+    animal_category: Optional[str] = None
+    young_bull_type: Optional[str] = None
+    body_condition_score: float = 2.5
 
 
 @dataclass(frozen=True)
@@ -159,32 +162,31 @@ def calculate_requirements(profile: AnimalProfile) -> NutritionalRequirements:
     mw = lw ** 0.75
 
     if profile.species == Species.DAIRY_CATTLE:
-        ufl_maint = (1.4 + 0.6 * (lw / 100.0)) * profile.activity_factor
+        # INRA 2018 (Chap. 17, éq. 17.9, 17.11, 17.36)
+        inra_iact = 0.95 if profile.activity_factor <= 1.0 else (1.0 if profile.activity_factor <= 1.1 else 1.1)
+        ufl_maint = 0.0536 * mw * inra_iact
         pdi_maint = 3.25 * mw
         ca_maint = 0.06 * lw
         p_maint = 0.045 * lw
 
+        nec = min(5.0, max(0.0, profile.body_condition_score))
         if profile.lactation_stage == LactationStage.DRY:
             ufl_prod = 1.6
             pdi_prod = 180.0
             ca_prod = 20.0
             p_prod = 10.0
-            ci_uel = (12.5 + 0.01 * (lw - 600.0)) * (0.95 if not profile.parity_multiparous else 1.0)
+            ci_uel = max(5.0, (14.25 + 0.015 * (lw - 600.0) + (2.5 - nec)) * 0.88 * (0.95 if not profile.parity_multiparous else 1.0))
         else:
             milk = profile.milk_yield_l
-            ufl_per_l = 0.44 * (0.4 + 0.015 * profile.fat_g_l)
+            ufl_per_l = 0.42 + 0.0053 * (profile.fat_g_l - 40.0) + 0.0032 * (profile.protein_g_l - 31.0)
             ufl_prod = milk * ufl_per_l
             pdi_prod = milk * (1.56 * profile.protein_g_l)
             ca_prod = milk * 3.5
             p_prod = milk * 1.8
 
-            stage_factor = {
-                LactationStage.EARLY: 0.90,
-                LactationStage.MID: 1.00,
-                LactationStage.LATE: 1.02,
-            }.get(profile.lactation_stage, 1.00)
-            parity_factor = 1.00 if profile.parity_multiparous else 0.92
-            ci_uel = (13.9 + 0.015 * (lw - 600.0) + 0.15 * milk) * stage_factor * parity_factor
+            stage_factor = 0.85 if profile.lactation_stage == LactationStage.EARLY else 1.00
+            parity_factor = 1.00 if profile.parity_multiparous else 0.90
+            ci_uel = max(5.0, (14.25 + 0.015 * (lw - 600.0) + 0.11 * milk + (2.5 - nec)) * stage_factor * parity_factor)
 
         return NutritionalRequirements(
             energy_unit="UFL",
@@ -202,13 +204,30 @@ def calculate_requirements(profile: AnimalProfile) -> NutritionalRequirements:
 
     if profile.species == Species.BEEF_CATTLE:
         adg_kg = profile.target_adg_g / 1000.0
+        cat_key = profile.animal_category or "young_bull"
+        yb_params = {
+            "beef_ref": (0.284, 0.54),
+            "beef_limited": (0.220, 0.57),
+            "beef_high": (0.233, 0.575),
+            "dairy": (0.157, 0.652),
+            "dairy_cross": (0.200, 0.60),
+        }
         ufv_maint = (1.4 + 0.6 * (lw / 100.0)) * profile.activity_factor * 0.93
         ufv_gain = (2.1 * adg_kg + 1.1 * (adg_kg ** 2)) * (lw / 400.0) ** 0.75
         pdi_maint = 3.25 * mw
         pdi_gain = 320.0 * adg_kg
         ca_need = 0.06 * lw + 18.0 * adg_kg
         p_need = 0.045 * lw + 10.0 * adg_kg
-        ci_ueb = 0.095 * mw
+        if cat_key == "young_bull":
+            itype, exp_c = yb_params.get(profile.young_bull_type or "dairy_cross", (0.200, 0.60))
+            ci_ueb = itype * (lw ** exp_c)
+        elif cat_key == "steer":
+            ci_ueb = 0.2205 * (lw ** 0.60)
+        elif cat_key == "cull_cow":
+            nec = min(5.0, max(0.0, profile.body_condition_score))
+            ci_ueb = max(4.0, 3.2 + 0.015 * lw - 0.002 * lw * (nec - 2.5))
+        else:
+            ci_ueb = 0.082 * mw
 
         return NutritionalRequirements(
             energy_unit="UFV",
@@ -224,27 +243,70 @@ def calculate_requirements(profile: AnimalProfile) -> NutritionalRequirements:
             max_starch_pct_dm=35.0,
         )
 
-    milk = profile.milk_yield_l
-    ufl_maint = (0.035 * mw) * profile.activity_factor
+    if profile.species == Species.GOAT:
+        # Caprin laitier — formules exactes INRA 2007/2010 (p. 322–327, Tab. 11.3 & 11.9) : en UEL
+        milk = max(0.0, profile.milk_yield_l)
+        ufl_maint = max(0.2, 0.79 + 0.01 * (lw - 60.0)) * profile.activity_factor
+        ufl_milk = milk * (0.40 + 0.0055 * (profile.fat_g_l - 35.0) + 0.0033 * (profile.protein_g_l - 31.0))
+        pdi_maint = max(15.0, 50.0 + 0.62 * (lw - 60.0))
+        pdi_milk = 45.0 * milk
+        ci_uel = max(0.5, 1.30 + 0.016 * (lw - 60.0) + 0.24 * milk)
+        return NutritionalRequirements(
+            energy_unit="UFL",
+            energy_need=round(ufl_maint + ufl_milk, 2),
+            pdi_need_g=round(pdi_maint + pdi_milk, 1),
+            ca_need_g=round(0.08 * lw + milk * 3.8, 1),
+            p_need_g=round(0.055 * lw + milk * 2.1, 1),
+            ue_unit="UEL",
+            max_ue=round(ci_uel, 2),
+            min_forage_pct_dm=40.0,
+            min_cb_pct_dm=14.0,
+            min_ndf_pct_dm=28.0,
+            max_starch_pct_dm=25.0,
+        )
+
+    milk = max(0.0, profile.milk_yield_l)
+    adg_g = max(0.0, profile.target_adg_g)
+    adg_kg_small = adg_g / 1000.0
+    sheep_cat = profile.animal_category or "lamb"
+    if sheep_cat == "lamb":
+        # Agneaux — modèle INRA 2018 en UFV (Chap. 20, Tab. 20.3)
+        return NutritionalRequirements(
+            energy_unit="UFV",
+            energy_need=round(0.018 * lw + 0.20 * (adg_g / 100.0), 2),
+            pdi_need_g=round(1.56 * lw + 26.7 * (adg_g / 100.0), 1),
+            ca_need_g=round(0.08 * lw + 8.0 * adg_kg_small, 1),
+            p_need_g=round(0.055 * lw + 4.5 * adg_kg_small, 1),
+            ue_unit="UEM",
+            max_ue=round(0.075 * mw, 2),
+            min_forage_pct_dm=20.0,
+            min_cb_pct_dm=10.0,
+            min_ndf_pct_dm=22.0,
+            max_starch_pct_dm=38.0,
+        )
+    sheep_ue_map = {"ram": 0.081, "cull_ewe": 0.081}
+    ue_factor = sheep_ue_map.get(sheep_cat, 0.081)
+    ram_mult = 1.10 if sheep_cat == "ram" else 1.0
+    ufl_maint = (0.0345 * mw) * profile.activity_factor * ram_mult
     ufl_milk = milk * (0.44 * (0.4 + 0.015 * profile.fat_g_l))
-    pdi_need = 2.5 * mw + milk * (1.56 * profile.protein_g_l)
-    ca_need = 0.08 * lw + milk * 3.8
-    p_need = 0.055 * lw + milk * 2.1
-    ue_factor = 0.095 if profile.species == Species.GOAT else 0.075
+    ufl_gain = adg_kg_small * 2.2
+    pdi_need = (2.5 * mw * ram_mult) + milk * (1.56 * profile.protein_g_l) + adg_kg_small * 310.0
+    ca_need = 0.08 * lw + milk * 3.8 + adg_kg_small * 8.0
+    p_need = 0.055 * lw + milk * 2.1 + adg_kg_small * 4.5
     ci_uem = (ue_factor * mw) + (0.35 * milk)
 
     return NutritionalRequirements(
         energy_unit="UFL",
-        energy_need=round(ufl_maint + ufl_milk, 2),
+        energy_need=round(ufl_maint + ufl_milk + ufl_gain, 2),
         pdi_need_g=round(pdi_need, 1),
         ca_need_g=round(ca_need, 1),
         p_need_g=round(p_need, 1),
         ue_unit="UEM",
         max_ue=round(ci_uem, 2),
-        min_forage_pct_dm=40.0,
-        min_cb_pct_dm=14.0,
-        min_ndf_pct_dm=28.0,
-        max_starch_pct_dm=25.0,
+        min_forage_pct_dm=30.0,
+        min_cb_pct_dm=12.0,
+        min_ndf_pct_dm=25.0,
+        max_starch_pct_dm=30.0,
     )
 
 

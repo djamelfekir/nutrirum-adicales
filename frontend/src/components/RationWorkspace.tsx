@@ -27,9 +27,11 @@ import {
 } from "lucide-react";
 import {
   AccessTier,
+  AnimalCategory,
   AnimalProfile,
   ClientAccountRecord,
   ConstraintSetting,
+  DairyBreed,
   IngredientCategory,
   IngredientItem,
   LactationStage,
@@ -37,13 +39,17 @@ import {
   PriceUnit,
   SavedRationSnapshot,
   Species,
+  YoungBullType,
 } from "@/lib/types";
 import {
+  ANIMAL_CATEGORY_DEFAULTS,
+  DAIRY_BREED_PRESETS,
   DEFAULT_ANIMAL_PROFILE,
   DEFAULT_VISIBLE_CODES,
   INITIAL_INGREDIENTS,
   INITIAL_QUANTITIES_AS_FED,
   SPECIES_PRESET_VISIBLE_CODES,
+  YOUNG_BULL_INRA_2018,
   calculateRequirementsLocal,
   evaluateRationLocal,
   optimizeRationHeuristicLocal,
@@ -1744,27 +1750,35 @@ export function RationWorkspace() {
                             targetAdgG: 0,
                           });
                         } else if (nextSpecies === "beef_cattle") {
+                          const def = ANIMAL_CATEGORY_DEFAULTS.young_bull;
                           setProfile({
                             ...profile,
                             species: nextSpecies,
-                            liveWeightKg: 400,
+                            animalCategory: "young_bull",
+                            liveWeightKg: def.defaultWeightKg,
                             milkYieldL: 0,
-                            targetAdgG: 1200,
+                            targetAdgG: def.defaultAdgG,
                           });
                         } else if (nextSpecies === "sheep") {
+                          const def = ANIMAL_CATEGORY_DEFAULTS.lamb;
                           setProfile({
                             ...profile,
                             species: nextSpecies,
-                            liveWeightKg: 65,
+                            animalCategory: "lamb",
+                            liveWeightKg: def.defaultWeightKg,
                             milkYieldL: 0,
-                            targetAdgG: 0,
+                            targetAdgG: def.defaultAdgG,
                           });
                         } else {
                           setProfile({
                             ...profile,
                             species: nextSpecies,
+                            animalCategory: undefined,
                             liveWeightKg: 55,
-                            milkYieldL: 0,
+                            milkYieldL: 2.5,
+                            fatGL: 35,
+                            proteinGL: 31,
+                            milkPriceDzdL: 120,
                             targetAdgG: 0,
                           });
                         }
@@ -1777,6 +1791,111 @@ export function RationWorkspace() {
                       <option value="goat">{t.speciesGoat} (PRO)</option>
                     </select>
                   </label>
+                  {effectiveProfile.species === "dairy_cattle" && (
+                    <label className="text-xs font-semibold text-slate-700">
+                      {t.labelDairyBreed}
+                      <select
+                        value={profile.dairyBreed ?? "prim_holstein"}
+                        onChange={(e) => {
+                          const nextBreed = e.target.value as DairyBreed;
+                          if (nextBreed === "custom") {
+                            setProfile({ ...profile, dairyBreed: "custom" });
+                            return;
+                          }
+                          const preset = DAIRY_BREED_PRESETS[nextBreed];
+                          setProfile({
+                            ...profile,
+                            dairyBreed: nextBreed,
+                            liveWeightKg: preset.liveWeightKg,
+                            milkYieldL: preset.milkYieldL,
+                            fatGL: preset.fatGL,
+                            proteinGL: preset.proteinGL,
+                            lactationStage: preset.lactationStage,
+                            activityFactor: preset.activityFactor,
+                            parityMultiparous: preset.parityMultiparous,
+                            bodyConditionScore: preset.bodyConditionScore,
+                          });
+                        }}
+                        className="mt-1 w-full rounded-lg border border-brand-300 bg-brand-50/40 px-3 py-2 font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
+                      >
+                        <option value="custom">{t.breedCustom}</option>
+                        <option value="prim_holstein">{t.breedHolstein}</option>
+                        <option value="montbeliarde">{t.breedMontbeliarde}</option>
+                        <option value="normande">{t.breedNormande}</option>
+                        <option value="fleckvieh">{t.breedFleckvieh}</option>
+                        <option value="brune_des_alpes">{t.breedBrownSwiss}</option>
+                        <option value="jersiaise">{t.breedJersey}</option>
+                        <option value="locale_amelioree">{t.breedLocalImproved}</option>
+                      </select>
+                    </label>
+                  )}
+                  {!isFree && (effectiveProfile.species === "beef_cattle" || effectiveProfile.species === "sheep") && (
+                    <label className="text-xs font-semibold text-slate-700">
+                      {t.labelAnimalCategory}
+                      <select
+                        value={
+                          effectiveProfile.species === "beef_cattle"
+                            ? (profile.animalCategory && ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "beef_cattle"
+                                ? profile.animalCategory
+                                : "young_bull")
+                            : (profile.animalCategory && ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "sheep"
+                                ? profile.animalCategory
+                                : "lamb")
+                        }
+                        onChange={(e) => {
+                          const nextCat = e.target.value as AnimalCategory;
+                          const def = ANIMAL_CATEGORY_DEFAULTS[nextCat];
+                          setProfile({
+                            ...profile,
+                            animalCategory: nextCat,
+                            liveWeightKg: def.defaultWeightKg,
+                            targetAdgG: def.defaultAdgG,
+                          });
+                        }}
+                        className="mt-1 w-full rounded-lg border border-brand-300 bg-brand-50/40 px-3 py-2 font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
+                      >
+                        {effectiveProfile.species === "beef_cattle" ? (
+                          <>
+                            <option value="young_bull">{t.catYoungBull}</option>
+                            <option value="bull">{t.catBull}</option>
+                            <option value="steer">{t.catSteer}</option>
+                            <option value="cull_cow">{t.catCullCow}</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="lamb">{t.catLamb}</option>
+                            <option value="ram">{t.catRam}</option>
+                            <option value="cull_ewe">{t.catCullEwe}</option>
+                          </>
+                        )}
+                      </select>
+                    </label>
+                  )}
+                  {!isFree &&
+                    effectiveProfile.species === "beef_cattle" &&
+                    (!profile.animalCategory ||
+                      ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species !== "beef_cattle" ||
+                      profile.animalCategory === "young_bull") && (
+                      <label className="text-xs font-semibold text-slate-700">
+                        {t.labelYoungBullType}
+                        <select
+                          value={profile.youngBullType ?? "dairy_cross"}
+                          onChange={(e) =>
+                            setProfile({
+                              ...profile,
+                              youngBullType: e.target.value as YoungBullType,
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-brand-300 bg-brand-50/40 px-3 py-2 font-semibold text-slate-900 focus:border-brand-600 focus:outline-none"
+                        >
+                          <option value="dairy_cross">{t.ybDairyCross}</option>
+                          <option value="dairy">{t.ybDairy}</option>
+                          <option value="beef_ref">{t.ybBeefRef}</option>
+                          <option value="beef_limited">{t.ybBeefLimited}</option>
+                          <option value="beef_high">{t.ybBeefHigh}</option>
+                        </select>
+                      </label>
+                    )}
                   <label className="text-xs font-semibold text-slate-700">
                     {t.labelHeadCount} {isFree && <span className="text-amber-600">· {t.maxHeadsFree}</span>}
                     <input
@@ -1803,6 +1922,25 @@ export function RationWorkspace() {
                       className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
                     />
                   </label>
+                  {!isFree && (effectiveProfile.species === "beef_cattle" || effectiveProfile.species === "sheep") && (
+                    <label className="text-xs font-semibold text-slate-700">
+                      {t.labelAdg}
+                      <input
+                        type="number"
+                        step="50"
+                        min={0}
+                        max={effectiveProfile.species === "sheep" ? 600 : 2500}
+                        value={profile.targetAdgG}
+                        onChange={(e) =>
+                          setProfile({
+                            ...profile,
+                            targetAdgG: Math.max(0, Number(e.target.value)),
+                          })
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                      />
+                    </label>
+                  )}
                   {effectiveProfile.species === "dairy_cattle" && (
                     <>
                       <label className="text-xs font-semibold text-slate-700">
@@ -1852,8 +1990,117 @@ export function RationWorkspace() {
                           <option value="dry">{t.stageDry}</option>
                         </select>
                       </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {t.labelParity} {isFree && <span className="text-amber-600">· PRO</span>}
+                        <select
+                          disabled={isFree}
+                          value={profile.parityMultiparous ? "multi" : "primi"}
+                          onChange={(e) =>
+                            setProfile({ ...profile, parityMultiparous: e.target.value === "multi" })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100"
+                        >
+                          <option value="multi">{t.parityMulti}</option>
+                          <option value="primi">{t.parityPrimi}</option>
+                        </select>
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {t.labelBcs} {isFree && <span className="text-amber-600">· PRO</span>}
+                        <input
+                          disabled={isFree}
+                          type="number"
+                          step="0.25"
+                          min={0}
+                          max={5}
+                          value={profile.bodyConditionScore ?? 2.5}
+                          onChange={(e) =>
+                            setProfile({
+                              ...profile,
+                              bodyConditionScore: Math.min(5, Math.max(0, Number(e.target.value))),
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums disabled:bg-slate-100"
+                        />
+                      </label>
                     </>
                   )}
+                  {!isFree && effectiveProfile.species === "goat" && (
+                    <>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {t.labelMilk}
+                        <input
+                          type="number"
+                          step="0.2"
+                          min={0}
+                          value={profile.milkYieldL}
+                          onChange={(e) =>
+                            setProfile({ ...profile, milkYieldL: Math.max(0, Number(e.target.value)) })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        {locale === "ar" ? `سعر بيع الحليب (${unitDA(locale)}/${unitL(locale)})` : `Prix de vente du lait (${unitDA(locale)}/${unitL(locale)})`}
+                        <input
+                          type="number"
+                          step="1"
+                          min={0}
+                          value={profile.milkPriceDzdL ?? 120}
+                          onChange={(e) =>
+                            setProfile({ ...profile, milkPriceDzdL: Math.max(0, Number(e.target.value)) })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        TB (g/L)
+                        <input
+                          type="number"
+                          step="0.5"
+                          min={0}
+                          value={profile.fatGL}
+                          onChange={(e) =>
+                            setProfile({ ...profile, fatGL: Math.max(0, Number(e.target.value)) })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        TP (g/L)
+                        <input
+                          type="number"
+                          step="0.5"
+                          min={0}
+                          value={profile.proteinGL}
+                          onChange={(e) =>
+                            setProfile({ ...profile, proteinGL: Math.max(0, Number(e.target.value)) })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                        />
+                      </label>
+                    </>
+                  )}
+                  {!isFree &&
+                    effectiveProfile.species === "beef_cattle" &&
+                    profile.animalCategory === "cull_cow" && (
+                      <label className="text-xs font-semibold text-slate-700">
+                        {t.labelBcs}
+                        <input
+                          type="number"
+                          step="0.25"
+                          min={0}
+                          max={5}
+                          value={profile.bodyConditionScore ?? 2.5}
+                          onChange={(e) =>
+                            setProfile({
+                              ...profile,
+                              bodyConditionScore: Math.min(5, Math.max(0, Number(e.target.value))),
+                            })
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal tabular-nums"
+                        />
+                      </label>
+                    )}
                   <label className="text-xs font-semibold text-slate-700">
                     {t.labelHousing} {isFree && <span className="text-amber-600">· PRO</span>}
                     <select
@@ -1866,6 +2113,83 @@ export function RationWorkspace() {
                       <option value="1.2">{t.housingPasture}</option>
                     </select>
                   </label>
+                  <div className="sm:col-span-2 rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-2.5 text-[11px] text-brand-900">
+                    <span className="font-bold">
+                      {locale === "ar"
+                        ? "السعة القصوى للاستهلاك (CI max): "
+                        : locale === "es"
+                          ? "Capacidad máx. de ingestión (CI max): "
+                          : locale === "en"
+                            ? "Max intake capacity (DMI max): "
+                            : "Capacité d'ingestion maximale (CI max) : "}
+                    </span>
+                    <span className="font-extrabold tabular-nums">
+                      {formatNum(requirements.maxIntake, 2)} {requirements.intakeUnit}
+                    </span>
+                    <span className="ms-1.5 text-brand-800/80">
+                      (
+                      {effectiveStandard === "INRA"
+                        ? effectiveProfile.species === "dairy_cattle"
+                          ? profile.lactationStage === "dry"
+                            ? `INRA 2018 : (14,25 + 0,015×(PV−600) + (2,5−${(profile.bodyConditionScore ?? 2.5).toFixed(2)})) × 0,88${profile.parityMultiparous ? "" : " × 0,95"}`
+                            : `INRA 2018 : (14,25 + 0,015×(PV−600) + 0,11×Lait + (2,5−${(profile.bodyConditionScore ?? 2.5).toFixed(2)})) × k_stade${profile.parityMultiparous ? "" : " × 0,90"}`
+                          : effectiveProfile.species === "beef_cattle"
+                            ? (() => {
+                                const catKey =
+                                  profile.animalCategory &&
+                                  ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "beef_cattle"
+                                    ? profile.animalCategory
+                                    : "young_bull";
+                                if (catKey === "young_bull") {
+                                  const yb =
+                                    YOUNG_BULL_INRA_2018[profile.youngBullType ?? "dairy_cross"] ??
+                                    YOUNG_BULL_INRA_2018.dairy_cross;
+                                  return `INRA 2018 : ${yb.formulaLabel}`;
+                                }
+                                if (catKey === "steer") return "INRA 2018 : 0,2205 × PV^0,60";
+                                if (catKey === "cull_cow")
+                                  return `INRA 2018 : 3,2 + 0,015×PV − 0,002×PV×(${(profile.bodyConditionScore ?? 2.5).toFixed(2)}−2,5)`;
+                                return "Tab. 9.12 : 0,082 × PV^0,75";
+                              })()
+                            : effectiveProfile.species === "sheep"
+                              ? `${(
+                                  (profile.animalCategory && ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "sheep"
+                                    ? ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]
+                                    : ANIMAL_CATEGORY_DEFAULTS.lamb
+                                  ).inraUeFactor
+                                ).toFixed(3)} × PV^0,75`
+                              : "INRA 2018 : 1,30 + 0,016×(PV−60) + 0,24×Lait"
+                        : effectiveProfile.species === "dairy_cattle"
+                          ? profile.lactationStage === "dry"
+                            ? "2,0 % × PV"
+                            : "0,372×FCM4% + 0,0968×PV^0,75 × k_stade"
+                          : effectiveProfile.species === "beef_cattle"
+                            ? (() => {
+                                const catKey =
+                                  profile.animalCategory &&
+                                  ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "beef_cattle"
+                                    ? profile.animalCategory
+                                    : "young_bull";
+                                const pct =
+                                  catKey === "young_bull"
+                                    ? (
+                                        YOUNG_BULL_INRA_2018[profile.youngBullType ?? "dairy_cross"] ??
+                                        YOUNG_BULL_INRA_2018.dairy_cross
+                                      ).fednaDmiPctLw
+                                    : ANIMAL_CATEGORY_DEFAULTS[catKey].fednaDmiPctLw;
+                                return `FEDNA : ${(pct * 100).toFixed(2).replace(/\.?0+$/, "")} % × PV`;
+                              })()
+                            : effectiveProfile.species === "sheep"
+                              ? `${(
+                                  (profile.animalCategory && ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]?.species === "sheep"
+                                    ? ANIMAL_CATEGORY_DEFAULTS[profile.animalCategory]
+                                    : ANIMAL_CATEGORY_DEFAULTS.lamb
+                                  ).fednaDmiPctLw * 100
+                                ).toFixed(1)} % × PV`
+                              : "3,0 % × PV + 0,35×Lait"}
+                      )
+                    </span>
+                  </div>
                 </div>
               </div>
 

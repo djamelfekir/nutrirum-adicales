@@ -21,6 +21,29 @@ export interface ClientAccountRecord {
   createdAt: string;
 }
 export type Species = "dairy_cattle" | "beef_cattle" | "sheep" | "goat";
+export type AnimalCategory =
+  | "young_bull"
+  | "bull"
+  | "steer"
+  | "cull_cow"
+  | "lamb"
+  | "ram"
+  | "cull_ewe";
+export type YoungBullType =
+  | "beef_ref"
+  | "beef_limited"
+  | "beef_high"
+  | "dairy"
+  | "dairy_cross";
+export type DairyBreed =
+  | "custom"
+  | "prim_holstein"
+  | "montbeliarde"
+  | "normande"
+  | "fleckvieh"
+  | "brune_des_alpes"
+  | "jersiaise"
+  | "locale_amelioree";
 export type LactationStage = "early" | "mid" | "late" | "dry" | "none";
 export type IngredientCategory = "forage" | "concentrate" | "byproduct" | "mineral_cmv" | "urea_additive";
 export type ConstraintUnit = "kg_as_fed" | "kg_dm" | "pct_dm";
@@ -31,6 +54,10 @@ export interface AnimalProfile {
   name: string;
   farmName: string;
   species: Species;
+  animalCategory?: AnimalCategory;
+  youngBullType?: YoungBullType;
+  dairyBreed?: DairyBreed;
+  bodyConditionScore?: number; // NEC 0–5 (INRA 2018, défaut 2,5)
   headCount: number;
   liveWeightKg: number;
   activityFactor: number;

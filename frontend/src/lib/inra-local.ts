@@ -1,13 +1,72 @@
 import {
   AlertItem,
+  AnimalCategory,
   AnimalProfile,
   ConstraintSetting,
+  DairyBreed,
   IngredientItem,
+  LactationStage,
   NutritionStandard,
   NutritionalRequirements,
   RationEvaluation,
   RationLineResult,
+  YoungBullType,
 } from "./types";
+
+// Préréglages indicatifs par race laitière (tous les champs restent modifiables librement par l'utilisateur)
+export const DAIRY_BREED_PRESETS: Record<
+  Exclude<DairyBreed, "custom">,
+  {
+    liveWeightKg: number;
+    milkYieldL: number;
+    fatGL: number;
+    proteinGL: number;
+    lactationStage: LactationStage;
+    activityFactor: number;
+    parityMultiparous: boolean;
+    bodyConditionScore: number;
+  }
+> = {
+  prim_holstein: { liveWeightKg: 650, milkYieldL: 30, fatGL: 38, proteinGL: 32, lactationStage: "mid", activityFactor: 1.1, parityMultiparous: true, bodyConditionScore: 2.5 },
+  montbeliarde: { liveWeightKg: 675, milkYieldL: 24, fatGL: 39, proteinGL: 33, lactationStage: "mid", activityFactor: 1.1, parityMultiparous: true, bodyConditionScore: 3.0 },
+  normande: { liveWeightKg: 690, milkYieldL: 22, fatGL: 42, proteinGL: 35, lactationStage: "mid", activityFactor: 1.1, parityMultiparous: true, bodyConditionScore: 3.0 },
+  fleckvieh: { liveWeightKg: 680, milkYieldL: 25, fatGL: 40, proteinGL: 34, lactationStage: "mid", activityFactor: 1.1, parityMultiparous: true, bodyConditionScore: 3.0 },
+  brune_des_alpes: { liveWeightKg: 640, milkYieldL: 24, fatGL: 40, proteinGL: 35, lactationStage: "mid", activityFactor: 1.1, parityMultiparous: true, bodyConditionScore: 2.75 },
+  jersiaise: { liveWeightKg: 420, milkYieldL: 20, fatGL: 52, proteinGL: 38, lactationStage: "mid", activityFactor: 1.1, parityMultiparous: true, bodyConditionScore: 2.5 },
+  locale_amelioree: { liveWeightKg: 450, milkYieldL: 12, fatGL: 40, proteinGL: 33, lactationStage: "mid", activityFactor: 1.2, parityMultiparous: true, bodyConditionScore: 2.5 },
+};
+
+// Coefficients allométriques INRA 2018 (Chap. 19.4.1, Tableau 19.3, éq. 19.18) : CI (UEB/j) = itype × PV^c
+// + % PV indicatif FEDNA/NRC (kg MS) différenciant les types laitiers (ingestion supérieure) et viande
+export const YOUNG_BULL_INRA_2018: Record<
+  YoungBullType,
+  { itype: number; c: number; formulaLabel: string; fednaDmiPctLw: number }
+> = {
+  beef_ref: { itype: 0.284, c: 0.54, formulaLabel: "0,284 × PV^0,54", fednaDmiPctLw: 0.0245 },
+  beef_limited: { itype: 0.22, c: 0.57, formulaLabel: "0,220 × PV^0,57", fednaDmiPctLw: 0.023 },
+  beef_high: { itype: 0.233, c: 0.575, formulaLabel: "0,233 × PV^0,575", fednaDmiPctLw: 0.0255 },
+  dairy: { itype: 0.157, c: 0.652, formulaLabel: "0,157 × PV^0,652", fednaDmiPctLw: 0.028 },
+  dairy_cross: { itype: 0.2, c: 0.6, formulaLabel: "0,200 × PV^0,60", fednaDmiPctLw: 0.026 },
+};
+
+export const ANIMAL_CATEGORY_DEFAULTS: Record<
+  AnimalCategory,
+  {
+    species: "beef_cattle" | "sheep";
+    defaultWeightKg: number;
+    defaultAdgG: number;
+    inraUeFactor: number; // Coefficient appliqué à PV^0.75 (UEB ou UEM)
+    fednaDmiPctLw: number; // % du poids vif en kg MS (FEDNA / NRC)
+  }
+> = {
+  young_bull: { species: "beef_cattle", defaultWeightKg: 400, defaultAdgG: 1200, inraUeFactor: 0.085, fednaDmiPctLw: 0.026 }, // Tab. 9.10 INRA 2007/2010
+  bull: { species: "beef_cattle", defaultWeightKg: 750, defaultAdgG: 300, inraUeFactor: 0.082, fednaDmiPctLw: 0.022 },        // Tab. 9.12 INRA 2007/2010
+  steer: { species: "beef_cattle", defaultWeightKg: 500, defaultAdgG: 1000, inraUeFactor: 0.094, fednaDmiPctLw: 0.025 },      // Tab. 9.14 INRA 2007/2010
+  cull_cow: { species: "beef_cattle", defaultWeightKg: 620, defaultAdgG: 900, inraUeFactor: 0.098, fednaDmiPctLw: 0.024 },    // Tab. 6.5 INRA 2007/2010
+  lamb: { species: "sheep", defaultWeightKg: 30, defaultAdgG: 250, inraUeFactor: 0.075, fednaDmiPctLw: 0.032 },
+  ram: { species: "sheep", defaultWeightKg: 85, defaultAdgG: 100, inraUeFactor: 0.081, fednaDmiPctLw: 0.022 },               // Tab. 10.3 (NEC 3) + p. 302
+  cull_ewe: { species: "sheep", defaultWeightKg: 55, defaultAdgG: 150, inraUeFactor: 0.081, fednaDmiPctLw: 0.026 },           // Tab. 10.3 (NEC 3–3,5)
+};
 
 export const DEFAULT_ANIMAL_PROFILE: AnimalProfile = {
   id: "demo-vl-1",
@@ -24,6 +83,8 @@ export const DEFAULT_ANIMAL_PROFILE: AnimalProfile = {
   proteinGL: 32,
   lactationStage: "mid",
   targetAdgG: 0,
+  dairyBreed: "prim_holstein",
+  bodyConditionScore: 2.5,
 };
 
 import {
@@ -68,11 +129,12 @@ export function calculateRequirementsLocal(
       const pbNeed = p.lactationStage === "dry" ? 1350 : 5.6 * mw + milk * (1.8 + 0.025 * p.proteinGL) * 32;
       const pdiaNeed = p.lactationStage === "dry" ? 420 : 2.1 * mw + milk * 24;
       const stageFactor = p.lactationStage === "early" ? 0.85 : p.lactationStage === "late" ? 1.02 : 1.0;
+      const parityFactor = p.parityMultiparous ? 1.0 : 0.92;
       const fcm4 = milk * (0.4 + 0.015 * p.fatGL); // Lait corrigé à 4 % MG (NRC 2001 / FEDNA)
       const imsMax =
         p.lactationStage === "dry"
-          ? 0.02 * lw // 2,0 % du PV (tarissement)
-          : (0.372 * fcm4 + 0.0968 * mw) * stageFactor;
+          ? 0.02 * lw * (p.parityMultiparous ? 1.0 : 0.95) // 2,0 % du PV (tarissement)
+          : (0.372 * fcm4 + 0.0968 * mw) * stageFactor * parityFactor;
 
       return {
         standard: "FEDNA",
@@ -98,6 +160,15 @@ export function calculateRequirementsLocal(
     }
 
     if (p.species === "beef_cattle") {
+      const catKey =
+        p.animalCategory && ANIMAL_CATEGORY_DEFAULTS[p.animalCategory]?.species === "beef_cattle"
+          ? p.animalCategory
+          : "young_bull";
+      const cat = ANIMAL_CATEGORY_DEFAULTS[catKey];
+      const dmiPct =
+        catKey === "young_bull"
+          ? (YOUNG_BULL_INRA_2018[p.youngBullType ?? "dairy_cross"] ?? YOUNG_BULL_INRA_2018.dairy_cross).fednaDmiPctLw
+          : cat.fednaDmiPctLw;
       const adgKg = Math.max(0, p.targetAdgG) / 1000;
       return {
         standard: "FEDNA",
@@ -110,7 +181,7 @@ export function calculateRequirementsLocal(
         caNeedG: round(0.06 * lw + 18 * adgKg, 1),
         pNeedG: round(0.045 * lw + 10 * adgKg, 1),
         intakeUnit: "kg MS",
-        maxIntake: round(0.026 * lw, 1), // ~2,6 % PV en engraissement (NRC/FEDNA)
+        maxIntake: round(dmiPct * lw, 1), // % PV selon catégorie + type génétique (NRC/FEDNA)
         minForagePctDm: 20,
         minCbPctDm: 10,
         minNdfPctDm: 22,
@@ -123,33 +194,41 @@ export function calculateRequirementsLocal(
     }
 
     const milk = Math.max(0, p.milkYieldL);
-    const dmiFactor = p.species === "goat" ? 0.03 : 0.025; // Caprin ~3,0 % PV, Ovin ~2,5 % PV (entretien)
+    const adgKgSmall = p.species === "sheep" ? Math.max(0, p.targetAdgG) / 1000 : 0;
+    const sheepCat = p.species === "sheep"
+      ? (p.animalCategory && ANIMAL_CATEGORY_DEFAULTS[p.animalCategory]?.species === "sheep"
+          ? ANIMAL_CATEGORY_DEFAULTS[p.animalCategory]
+          : ANIMAL_CATEGORY_DEFAULTS.lamb)
+      : null;
+    const dmiFactor = p.species === "goat" ? 0.03 : sheepCat!.fednaDmiPctLw;
     return {
       standard: "FEDNA",
       energyUnit: "ENl (Mcal)",
-      energyNeed: round(0.06 * mw * p.activityFactor + milk * 0.72, 2),
+      energyNeed: round(0.06 * mw * p.activityFactor + milk * 0.72 + adgKgSmall * 2.5, 2),
       proteinPrimaryLabel: "PB",
-      proteinPrimaryNeedG: round(4.5 * mw + milk * 85, 0),
+      proteinPrimaryNeedG: round(4.5 * mw + milk * 85 + adgKgSmall * 380, 0),
       proteinSecondaryLabel: "PDIA",
-      proteinSecondaryNeedG: round(1.5 * mw + milk * 28, 0),
-      caNeedG: round(0.08 * lw + milk * 3.8, 1),
-      pNeedG: round(0.055 * lw + milk * 2.1, 1),
+      proteinSecondaryNeedG: round(1.5 * mw + milk * 28 + adgKgSmall * 120, 0),
+      caNeedG: round(0.08 * lw + milk * 3.8 + adgKgSmall * 8, 1),
+      pNeedG: round(0.055 * lw + milk * 2.1 + adgKgSmall * 4.5, 1),
       intakeUnit: "kg MS",
       maxIntake: round(dmiFactor * lw + 0.35 * milk, 1),
-      minForagePctDm: 40,
-      minCbPctDm: 14,
-      minNdfPctDm: 28,
-      minAdfPctDm: 18,
-      maxStarchPctDm: 25,
+      minForagePctDm: p.species === "sheep" ? 30 : 40,
+      minCbPctDm: p.species === "sheep" ? 12 : 14,
+      minNdfPctDm: p.species === "sheep" ? 25 : 28,
+      minAdfPctDm: p.species === "sheep" ? 16 : 18,
+      maxStarchPctDm: p.species === "sheep" ? 30 : 25,
       maxPdiGapGPerUf: 999,
       caPMin: 1.3,
       caPMax: 2.2,
     };
   }
 
-  // ===== MODE INRA (France) =====
+  // ===== MODE INRA 2018 (Alimentation des ruminants, Éditions Quae, 2018) =====
   if (p.species === "dairy_cattle") {
-    const uflMaint = (1.4 + 0.6 * (lw / 100)) * p.activityFactor;
+    // Correspondance Iact INRA 2018 (p. 280) : 0,95 entravée | 1,0 stab. libre | 1,1 pâturage plaine
+    const inraIact = p.activityFactor <= 1.0 ? 0.95 : p.activityFactor <= 1.1 ? 1.0 : 1.1;
+    const uflMaint = 0.0536 * mw * inraIact; // éq. 17.9
     const pdiMaint = 3.25 * mw;
     const caMaint = 0.06 * lw;
     const pMaint = 0.045 * lw;
@@ -160,22 +239,25 @@ export function calculateRequirementsLocal(
     let pProd = 0;
     let ciUel = 12.5;
 
+    const nec = Math.min(5, Math.max(0, p.bodyConditionScore ?? 2.5));
     if (p.lactationStage === "dry") {
       uflProd = 1.6;
       pdiProd = 180;
       caProd = 20;
       pProd = 10;
-      ciUel = (12.5 + 0.01 * (lw - 600)) * (p.parityMultiparous ? 1.0 : 0.95);
+      // éq. 17.36 (Ind_CIGest fin gestation ~0,88 + effet NEC)
+      ciUel = Math.max(5, (14.25 + 0.015 * (lw - 600) + (2.5 - nec)) * 0.88 * (p.parityMultiparous ? 1.0 : 0.95));
     } else {
       const milk = Math.max(0, p.milkYieldL);
-      uflProd = milk * (0.44 * (0.4 + 0.015 * p.fatGL));
+      // éq. 17.11 : 0,42 UFL/kg à TB 40, TP 31
+      uflProd = milk * (0.42 + 0.0053 * (p.fatGL - 40) + 0.0032 * (p.proteinGL - 31));
       pdiProd = milk * (1.56 * p.proteinGL);
       caProd = milk * 3.5;
       pProd = milk * 1.8;
-      const stageFactor =
-        p.lactationStage === "early" ? 0.9 : p.lactationStage === "late" ? 1.02 : 1.0;
-      const parityFactor = p.parityMultiparous ? 1.0 : 0.92;
-      ciUel = (13.9 + 0.015 * (lw - 600) + 0.15 * milk) * stageFactor * parityFactor;
+      // éq. 17.36 : [14,25 + 0,015×(PV−600) + 0,11×PLPot + (2,5−NEC)] × Ind_CILact
+      const stageFactor = p.lactationStage === "early" ? 0.85 : 1.0;
+      const parityFactor = p.parityMultiparous ? 1.0 : 0.9;
+      ciUel = Math.max(5, (14.25 + 0.015 * (lw - 600) + 0.11 * milk + (2.5 - nec)) * stageFactor * parityFactor);
     }
 
     return {
@@ -202,9 +284,29 @@ export function calculateRequirementsLocal(
   }
 
   if (p.species === "beef_cattle") {
+    const catKey =
+      p.animalCategory && ANIMAL_CATEGORY_DEFAULTS[p.animalCategory]?.species === "beef_cattle"
+        ? p.animalCategory
+        : "young_bull";
     const adgKg = Math.max(0, p.targetAdgG) / 1000;
     const ufvMaint = (1.4 + 0.6 * (lw / 100)) * p.activityFactor * 0.93;
     const ufvGain = (2.1 * adgKg + 1.1 * adgKg * adgKg) * Math.pow(lw / 400, 0.75);
+    let ciUeb: number;
+    if (catKey === "young_bull") {
+      // INRA 2018 éq. 19.18 & Tab. 19.3
+      const yb = YOUNG_BULL_INRA_2018[p.youngBullType ?? "dairy_cross"] ?? YOUNG_BULL_INRA_2018.dairy_cross;
+      ciUeb = yb.itype * Math.pow(lw, yb.c);
+    } else if (catKey === "steer") {
+      // INRA 2018 Tab. 19.3 : bœufs en finition tardifs
+      ciUeb = 0.2205 * Math.pow(lw, 0.6);
+    } else if (catKey === "cull_cow") {
+      // INRA 2018 éq. 19.19 : CI = 3,2 + 0,015×PV − 0,002×PV×(NEC − 2,5)
+      const nec = Math.min(5, Math.max(0, p.bodyConditionScore ?? 2.5));
+      ciUeb = Math.max(4, 3.2 + 0.015 * lw - 0.002 * lw * (nec - 2.5));
+    } else {
+      // Taureau adulte 2 ans : réf. Tab. 9.12 (non séparé dans Tab. 19.3)
+      ciUeb = 0.082 * mw;
+    }
     return {
       standard: "INRA",
       energyUnit: "UFV",
@@ -216,7 +318,7 @@ export function calculateRequirementsLocal(
       caNeedG: round(0.06 * lw + 18 * adgKg, 1),
       pNeedG: round(0.045 * lw + 10 * adgKg, 1),
       intakeUnit: "UEB",
-      maxIntake: round(0.095 * mw, 2),
+      maxIntake: round(ciUeb, 2),
       minForagePctDm: 25,
       minCbPctDm: 12,
       minNdfPctDm: 24,
@@ -228,25 +330,94 @@ export function calculateRequirementsLocal(
     };
   }
 
+  // Caprin laitier — formules exactes INRA 2007/2010 (p. 322–327, Tab. 11.3 & 11.9) : en UEL !
+  if (p.species === "goat") {
+    const milk = Math.max(0, p.milkYieldL);
+    const uflMaint = Math.max(0.2, 0.79 + 0.01 * (lw - 60)) * p.activityFactor;
+    const uflMilk = milk * (0.4 + 0.0055 * (p.fatGL - 35) + 0.0033 * (p.proteinGL - 31));
+    const pdiMaint = Math.max(15, 50 + 0.62 * (lw - 60));
+    const pdiMilk = 45 * milk;
+    const ciUel = Math.max(0.5, 1.3 + 0.016 * (lw - 60) + 0.24 * milk);
+    return {
+      standard: "INRA",
+      energyUnit: "UFL",
+      energyNeed: round(uflMaint + uflMilk, 2),
+      proteinPrimaryLabel: "PDIN",
+      proteinPrimaryNeedG: round(pdiMaint + pdiMilk, 1),
+      proteinSecondaryLabel: "PDIE",
+      proteinSecondaryNeedG: round(pdiMaint + pdiMilk, 1),
+      caNeedG: round(0.08 * lw + milk * 3.8, 1),
+      pNeedG: round(0.055 * lw + milk * 2.1, 1),
+      intakeUnit: "UEL",
+      maxIntake: round(ciUel, 2),
+      minForagePctDm: 40,
+      minCbPctDm: 14,
+      minNdfPctDm: 28,
+      minAdfPctDm: 17,
+      maxStarchPctDm: 25,
+      maxPdiGapGPerUf: 15,
+      caPMin: 1.3,
+      caPMax: 2.2,
+    };
+  }
+
+  // Ovin — formules exactes INRA 2018 (Chap. 20, p. 383–400, Tab. 20.3)
   const milk = Math.max(0, p.milkYieldL);
-  const ueFactor = p.species === "goat" ? 0.095 : 0.075; // Référence INRA : Ovin 75 g/kg PV^0.75 (UEM), Caprin plus élevé
+  const adgG = Math.max(0, p.targetAdgG);
+  const adgKgSmall = adgG / 1000;
+  const sheepCatKey =
+    p.animalCategory && ANIMAL_CATEGORY_DEFAULTS[p.animalCategory]?.species === "sheep"
+      ? p.animalCategory
+      : "lamb";
+  const sheepCat = ANIMAL_CATEGORY_DEFAULTS[sheepCatKey];
+  if (sheepCatKey === "lamb") {
+    // Agneaux en croissance/engraissement — modèle INRA 2018 en UFV (Tab. 20.3)
+    return {
+      standard: "INRA",
+      energyUnit: "UFV",
+      energyNeed: round(0.018 * lw + 0.2 * (adgG / 100), 2),
+      proteinPrimaryLabel: "PDIN",
+      proteinPrimaryNeedG: round(1.56 * lw + 26.7 * (adgG / 100), 1),
+      proteinSecondaryLabel: "PDIE",
+      proteinSecondaryNeedG: round(1.56 * lw + 26.7 * (adgG / 100), 1),
+      caNeedG: round(0.08 * lw + 8 * adgKgSmall, 1),
+      pNeedG: round(0.055 * lw + 4.5 * adgKgSmall, 1),
+      intakeUnit: "UEM",
+      maxIntake: round(sheepCat.inraUeFactor * mw, 2),
+      minForagePctDm: 20,
+      minCbPctDm: 10,
+      minNdfPctDm: 22,
+      minAdfPctDm: 14,
+      maxStarchPctDm: 38,
+      maxPdiGapGPerUf: 15,
+      caPMin: 1.3,
+      caPMax: 2.2,
+    };
+  }
+  // Brebis de réforme / Bélier — INRA 2018 p. 383 : BesUF_ent = 0,0345 × PV^0,75 (bélier ×1,10)
+  const ramMaintMult = sheepCatKey === "ram" ? 1.1 : 1.0;
   return {
     standard: "INRA",
     energyUnit: "UFL",
-    energyNeed: round(0.035 * mw * p.activityFactor + milk * (0.44 * (0.4 + 0.015 * p.fatGL)), 2),
+    energyNeed: round(
+      0.0345 * mw * p.activityFactor * ramMaintMult +
+        milk * (0.44 * (0.4 + 0.015 * p.fatGL)) +
+        adgKgSmall * 2.2,
+      2
+    ),
     proteinPrimaryLabel: "PDIN",
-    proteinPrimaryNeedG: round(2.5 * mw + milk * (1.56 * p.proteinGL), 1),
+    proteinPrimaryNeedG: round(2.5 * mw * ramMaintMult + milk * (1.56 * p.proteinGL) + adgKgSmall * 310, 1),
     proteinSecondaryLabel: "PDIE",
-    proteinSecondaryNeedG: round(2.5 * mw + milk * (1.56 * p.proteinGL), 1),
-    caNeedG: round(0.08 * lw + milk * 3.8, 1),
-    pNeedG: round(0.055 * lw + milk * 2.1, 1),
+    proteinSecondaryNeedG: round(2.5 * mw * ramMaintMult + milk * (1.56 * p.proteinGL) + adgKgSmall * 310, 1),
+    caNeedG: round(0.08 * lw + milk * 3.8 + adgKgSmall * 8, 1),
+    pNeedG: round(0.055 * lw + milk * 2.1 + adgKgSmall * 4.5, 1),
     intakeUnit: "UEM",
-    maxIntake: round(ueFactor * mw + 0.35 * milk, 2),
-    minForagePctDm: 40,
-    minCbPctDm: 14,
-    minNdfPctDm: 28,
-    minAdfPctDm: 17,
-    maxStarchPctDm: 25,
+    maxIntake: round(sheepCat.inraUeFactor * mw + 0.35 * milk, 2),
+    minForagePctDm: 30,
+    minCbPctDm: 12,
+    minNdfPctDm: 25,
+    minAdfPctDm: 16,
+    maxStarchPctDm: 30,
     maxPdiGapGPerUf: 15,
     caPMin: 1.3,
     caPMax: 2.2,

@@ -5,13 +5,29 @@ interface CoverageGaugeProps {
   pct: number;
   detail?: string;
   isLimit?: boolean; // true pour UE / Capacité d'Ingestion (doit rester <= 100%)
+  overrideStatus?: "ok" | "warning" | "critical";
 }
 
-export function CoverageGauge({ label, pct, detail, isLimit = false }: CoverageGaugeProps) {
+export function CoverageGauge({
+  label,
+  pct,
+  detail,
+  isLimit = false,
+  overrideStatus,
+}: CoverageGaugeProps) {
   let color = "bg-emerald-600";
   let textColor = "text-emerald-700";
 
-  if (isLimit) {
+  if (overrideStatus === "critical") {
+    color = "bg-red-600";
+    textColor = "text-red-700";
+  } else if (overrideStatus === "warning") {
+    color = "bg-amber-500";
+    textColor = "text-amber-700";
+  } else if (overrideStatus === "ok") {
+    color = "bg-emerald-600";
+    textColor = "text-emerald-700";
+  } else if (isLimit) {
     if (pct > 100) {
       color = "bg-red-600";
       textColor = "text-red-700";

@@ -126,6 +126,48 @@ export function computeBacaMeq(ing: {
   return Math.round(43.5 * na + 25.6 * k - 28.2 * cl - 62.4 * s);
 }
 
+export interface BacaNormInfo {
+  target: number;
+  min: number;
+  max: number;
+  isAnionic: boolean;
+}
+
+export function getBacaNorm(profile: AnimalProfile): BacaNormInfo {
+  if (profile.species === "dairy_cattle" && profile.lactationStage === "dry") {
+    return { target: -50, min: -100, max: 0, isAnionic: true };
+  }
+  if (profile.species === "dairy_cattle" || profile.species === "goat") {
+    return { target: 250, min: 200, max: 350, isAnionic: false };
+  }
+  return { target: 150, min: 100, max: 250, isAnionic: false };
+}
+
+export function evaluateBacaCoverage(
+  dcadMeqKgDm: number,
+  norm: BacaNormInfo
+): { pct: number; status: "ok" | "warning" | "critical" } {
+  if (norm.isAnionic) {
+    if (dcadMeqKgDm >= norm.min && dcadMeqKgDm <= norm.max) {
+      return { pct: 100, status: "ok" };
+    }
+    if (dcadMeqKgDm < norm.min) {
+      const pct = round(100 + ((norm.min - dcadMeqKgDm) / 100) * 50, 1);
+      return { pct, status: dcadMeqKgDm < norm.min - 100 ? "critical" : "warning" };
+    }
+    const pct = round(Math.max(0, 100 - (dcadMeqKgDm / 200) * 100), 1);
+    return { pct, status: dcadMeqKgDm > 100 ? "critical" : "warning" };
+  }
+  const pct = norm.target > 0 ? round((dcadMeqKgDm / norm.target) * 100, 1) : 0;
+  if (dcadMeqKgDm >= norm.min && dcadMeqKgDm <= norm.max) {
+    return { pct, status: "ok" };
+  }
+  if (dcadMeqKgDm < norm.min - 100 || dcadMeqKgDm > norm.max + 150) {
+    return { pct, status: "critical" };
+  }
+  return { pct, status: "warning" };
+}
+
 export function calculateRequirementsLocal(
   p: AnimalProfile,
   standard: NutritionStandard = "INRA"
@@ -585,6 +627,9 @@ export function evaluateRationLocal(
   const iofcPerHeadDay = milkRevenueHeadDay !== null ? milkRevenueHeadDay - cost : null;
   const iofcPerBatchMonth = iofcPerHeadDay !== null ? iofcPerHeadDay * profile.headCount * 30 : null;
 
+  const bacaNorm = getBacaNorm(profile);
+  const bacaEval = evaluateBacaCoverage(dcadMeqKgDm, bacaNorm);
+
   const coveragePct: Record<string, number> = {
     [reqs.energyUnit]: reqs.energyNeed > 0 ? round((energy / reqs.energyNeed) * 100, 1) : 0,
     [reqs.proteinPrimaryLabel]: reqs.proteinPrimaryNeedG > 0 ? round((p1 / reqs.proteinPrimaryNeedG) * 100, 1) : 0,
@@ -592,6 +637,7 @@ export function evaluateRationLocal(
     Ca: reqs.caNeedG > 0 ? round((ca / reqs.caNeedG) * 100, 1) : 0,
     P: reqs.pNeedG > 0 ? round((p / reqs.pNeedG) * 100, 1) : 0,
     [reqs.intakeUnit]: reqs.maxIntake > 0 ? round((intake / reqs.maxIntake) * 100, 1) : 0,
+    BACA: bacaEval.pct,
   };
 
   const alerts: AlertItem[] = [];

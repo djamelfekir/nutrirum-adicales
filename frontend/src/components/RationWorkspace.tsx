@@ -52,7 +52,9 @@ import {
   SPECIES_PRESET_VISIBLE_CODES,
   YOUNG_BULL_INRA_2018,
   calculateRequirementsLocal,
+  evaluateBacaCoverage,
   evaluateRationLocal,
+  getBacaNorm,
   optimizeRationHeuristicLocal,
 } from "@/lib/inra-local";
 import {
@@ -1742,6 +1744,7 @@ export function RationWorkspace() {
                             <th className="px-2 py-2.5 text-end font-semibold">{t.colMin}</th>
                             <th className="px-2 py-2.5 text-end font-semibold">{t.colMax}</th>
                             <th className="px-2 py-2.5 text-end font-semibold">{t.colResult}</th>
+                            <th className="px-2 py-2.5 text-end font-semibold">%</th>
                           </>
                         )}
                       </tr>
@@ -1848,6 +1851,11 @@ export function RationWorkspace() {
                                 <td className="px-2 py-2 text-end font-bold tabular-nums text-brand-800">
                                   {qty > 0 ? `${formatNum(qty, 2, locale)} ${unitKg(locale)}` : "—"}
                                 </td>
+                                <td className="px-2 py-2 text-end font-bold tabular-nums text-brand-800">
+                                  {qty > 0 && evaluation.totalAsFedKg > 0
+                                    ? `${formatNum((qty / evaluation.totalAsFedKg) * 100, 1, locale)}%`
+                                    : ""}
+                                </td>
                               </>
                             )}
                           </tr>
@@ -1919,6 +1927,19 @@ export function RationWorkspace() {
                     detail={`${evaluation.intakeEffective} / ${requirements.maxIntake}`}
                     isLimit
                   />
+                  {(() => {
+                    const bacaNorm = getBacaNorm(effectiveProfile);
+                    const bacaEval = evaluateBacaCoverage(evaluation.dcadMeqKgDm, bacaNorm);
+                    const fmtS = (v: number) => (v > 0 ? `+${v}` : String(v));
+                    return (
+                      <CoverageGauge
+                        label="BACA (mEq/kg MS)"
+                        pct={bacaEval.pct}
+                        detail={`${fmtS(evaluation.dcadMeqKgDm)} / ${fmtS(bacaNorm.target)} (${fmtS(bacaNorm.min)} à ${fmtS(bacaNorm.max)})`}
+                        overrideStatus={bacaEval.status}
+                      />
+                    );
+                  })()}
                 </div>
               </div>
 

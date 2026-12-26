@@ -2,6 +2,7 @@
 
 import { MessageCircle, Printer } from "lucide-react";
 import { formatDA, formatNum, unitDA, unitKg, unitL } from "@/lib/format";
+import { evaluateBacaCoverage, getBacaNorm } from "@/lib/inra-local";
 import { AnimalProfile, NutritionalRequirements, RationEvaluation } from "@/lib/types";
 import { AlertBanner } from "./AlertBanner";
 import { LOCALE_META, Locale, TRANSLATIONS, translateIngredientName } from "@/lib/i18n";
@@ -258,6 +259,17 @@ export function RationReportView({
               <span className="text-end font-bold">{evaluation.coveragePct.P}%</span>
               <span>{t.intakeCap} ({requirements.intakeUnit}) : {evaluation.intakeEffective} / {requirements.maxIntake}</span>
               <span className="text-end font-bold">{evaluation.coveragePct[requirements.intakeUnit]}%</span>
+              {(() => {
+                const bacaNorm = getBacaNorm(profile);
+                const bacaEval = evaluateBacaCoverage(evaluation.dcadMeqKgDm, bacaNorm);
+                const fmtS = (v: number) => (v > 0 ? `+${v}` : String(v));
+                return (
+                  <>
+                    <span>BACA (mEq/kg MS) : {fmtS(evaluation.dcadMeqKgDm)} / {fmtS(bacaNorm.target)}</span>
+                    <span className="text-end font-bold">{bacaEval.pct}%</span>
+                  </>
+                );
+              })()}
             </div>
           </div>
 

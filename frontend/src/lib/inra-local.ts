@@ -113,6 +113,19 @@ export const INITIAL_QUANTITIES_AS_FED: Record<string, number> = {
   CARB_CA: 0.12,
 };
 
+export function computeBacaMeq(ing: {
+  naG?: number;
+  kG?: number;
+  clG?: number;
+  sG?: number;
+}): number {
+  const na = ing.naG ?? 0;
+  const k = ing.kG ?? 0;
+  const cl = ing.clG ?? 0;
+  const s = ing.sG ?? 0;
+  return Math.round(43.5 * na + 25.6 * k - 28.2 * cl - 62.4 * s);
+}
+
 export function calculateRequirementsLocal(
   p: AnimalProfile,
   standard: NutritionStandard = "INRA"

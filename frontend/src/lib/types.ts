@@ -155,6 +155,7 @@ export interface IngredientItem {
   verificationStatus: VerificationStatus;
   verifiedAt?: string;
   sourceNote?: string;
+  adminEdited?: boolean;
 }
 
 export interface ConstraintSetting {

@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
-from typing import Dict, List
+from typing import Dict, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user, get_tenant_db
-from app.db.models import Ingredient, TenantIngredientPrice, User
+from app.api.v1.endpoints.subscriptions import require_super_admin
+from app.core.deps import get_current_user, get_db, get_tenant_db
+from app.db.models import GlobalCustomIngredient, Ingredient, TenantIngredientPrice, User
 from app.schemas.api import (
     BulkPriceUpdateIn,
     IngredientCreateIn,
@@ -201,3 +203,185 @@ def bulk_update_prices(
     ]
     db.add_all(rows)
     return {"updated_count": len(rows), "currency": "DZD"}
+
+
+# ============================================================
+# Matières premières globales ajoutées par le Super Admin (Admin / Dev)
+# ============================================================
+
+
+class GlobalCustomIngredientIn(BaseModel):
+    code: str = Field(..., min_length=1, max_length=50)
+    name: str = Field(..., min_length=1, max_length=150)
+    category: str = Field(default="concentrate", max_length=30)
+    dm_pct: float = Field(default=88.0, gt=0, le=100)
+    ufl: float = Field(default=0.0, ge=0)
+    ufv: float = Field(default=0.0, ge=0)
+    pdin_g: float = Field(default=0.0, ge=0)
+    pdie_g: float = Field(default=0.0, ge=0)
+    uel: float = Field(default=0.0, ge=0)
+    ueb: float = Field(default=0.0, ge=0)
+    uem: float = Field(default=0.0, ge=0)
+    crude_fiber_pct: float = Field(default=0.0, ge=0)
+    ndf_pct: float = Field(default=0.0, ge=0)
+    adf_pct: float = Field(default=0.0, ge=0)
+    starch_pct: float = Field(default=0.0, ge=0)
+    fedna_enl_mcal: float = Field(default=0.0, ge=0)
+    fedna_em_mcal: float = Field(default=0.0, ge=0)
+    fedna_pb_g: float = Field(default=0.0, ge=0)
+    fedna_pdia_g: float = Field(default=0.0, ge=0)
+    ca_g: float = Field(default=0.0, ge=0)
+    p_g: float = Field(default=0.0, ge=0)
+    ee_pct: float = Field(default=0.0, ge=0)
+    sugars_pct: float = Field(default=0.0, ge=0)
+    na_g: float = Field(default=0.0, ge=0)
+    k_g: float = Field(default=0.0, ge=0)
+    cl_g: float = Field(default=0.0, ge=0)
+    s_g: float = Field(default=0.0, ge=0)
+    price_dzd_kg: float = Field(default=0.0, ge=0)
+    verification_status: str = Field(default="pending", max_length=20)
+    verified_at: Optional[str] = Field(default=None, max_length=40)
+    source_note: Optional[str] = Field(default=None, max_length=500)
+
+
+def _serialize_global_custom(row: GlobalCustomIngredient) -> Dict[str, object]:
+    return {
+        "id": str(row.id),
+        "code": row.code,
+        "name": row.name,
+        "category": row.category,
+        "is_global": False,
+        "dm_pct": float(row.dm_pct),
+        "ufl": float(row.ufl),
+        "ufv": float(row.ufv),
+        "pdin_g": float(row.pdin_g),
+        "pdie_g": float(row.pdie_g),
+        "uel": float(row.uel),
+        "ueb": float(row.ueb),
+        "uem": float(row.uem),
+        "crude_fiber_pct": float(row.crude_fiber_pct),
+        "ndf_pct": float(row.ndf_pct),
+        "adf_pct": float(row.adf_pct),
+        "starch_pct": float(row.starch_pct),
+        "fedna_enl_mcal": float(row.fedna_enl_mcal),
+        "fedna_em_mcal": float(row.fedna_em_mcal),
+        "fedna_pb_g": float(row.fedna_pb_g),
+        "fedna_pdia_g": float(row.fedna_pdia_g),
+        "ca_g": float(row.ca_g),
+        "p_g": float(row.p_g),
+        "ee_pct": float(row.ee_pct),
+        "sugars_pct": float(row.sugars_pct),
+        "na_g": float(row.na_g),
+        "k_g": float(row.k_g),
+        "cl_g": float(row.cl_g),
+        "s_g": float(row.s_g),
+        "price_dzd_kg": float(row.price_dzd_kg),
+        "verification_status": row.verification_status,
+        "verified_at": row.verified_at,
+        "source_note": row.source_note,
+    }
+
+
+def _apply_global_custom_fields(row: GlobalCustomIngredient, payload: GlobalCustomIngredientIn) -> None:
+    allowed_cats = {"forage", "concentrate", "byproduct", "mineral_cmv", "urea_additive"}
+    row.name = payload.name.strip()[:150]
+    row.category = payload.category if payload.category in allowed_cats else "concentrate"
+    row.dm_pct = Decimal(str(payload.dm_pct))
+    row.ufl = Decimal(str(payload.ufl))
+    row.ufv = Decimal(str(payload.ufv))
+    row.pdin_g = Decimal(str(payload.pdin_g))
+    row.pdie_g = Decimal(str(payload.pdie_g))
+    row.uel = Decimal(str(payload.uel))
+    row.ueb = Decimal(str(payload.ueb))
+    row.uem = Decimal(str(payload.uem))
+    row.crude_fiber_pct = Decimal(str(payload.crude_fiber_pct))
+    row.ndf_pct = Decimal(str(payload.ndf_pct))
+    row.adf_pct = Decimal(str(payload.adf_pct))
+    row.starch_pct = Decimal(str(payload.starch_pct))
+    row.fedna_enl_mcal = Decimal(str(payload.fedna_enl_mcal))
+    row.fedna_em_mcal = Decimal(str(payload.fedna_em_mcal))
+    row.fedna_pb_g = Decimal(str(payload.fedna_pb_g))
+    row.fedna_pdia_g = Decimal(str(payload.fedna_pdia_g))
+    row.ca_g = Decimal(str(payload.ca_g))
+    row.p_g = Decimal(str(payload.p_g))
+    row.ee_pct = Decimal(str(payload.ee_pct))
+    row.sugars_pct = Decimal(str(payload.sugars_pct))
+    row.na_g = Decimal(str(payload.na_g))
+    row.k_g = Decimal(str(payload.k_g))
+    row.cl_g = Decimal(str(payload.cl_g))
+    row.s_g = Decimal(str(payload.s_g))
+    row.price_dzd_kg = Decimal(str(payload.price_dzd_kg))
+    row.verification_status = "verified" if payload.verification_status == "verified" else "pending"
+    row.verified_at = payload.verified_at
+    row.source_note = (payload.source_note or "").strip()[:500] or None
+    row.updated_at = datetime.now(timezone.utc)
+
+
+@router.get("/global-custom")
+def list_global_custom_ingredients(db: Session = Depends(get_db)):
+    """Liste les matières premières globales ajoutées par le Super Admin (accessibles à tous)."""
+    rows = db.scalars(
+        select(GlobalCustomIngredient).order_by(GlobalCustomIngredient.created_at.desc())
+    ).all()
+    return [_serialize_global_custom(r) for r in rows]
+
+
+@router.post("/global-custom", status_code=status.HTTP_201_CREATED)
+def create_global_custom_ingredient(
+    payload: GlobalCustomIngredientIn,
+    admin: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Super Admin : ajoute une nouvelle matière première globale visible par tous les utilisateurs."""
+    normalized_code = payload.code.strip().upper().replace(" ", "_")[:50]
+    if not normalized_code:
+        raise HTTPException(status_code=400, detail="Code matière première invalide")
+    existing = db.scalar(
+        select(GlobalCustomIngredient).where(GlobalCustomIngredient.code == normalized_code)
+    )
+    if existing:
+        raise HTTPException(status_code=409, detail=f"Le code « {normalized_code} » existe déjà.")
+    row = GlobalCustomIngredient(code=normalized_code, created_by=admin.id)
+    _apply_global_custom_fields(row, payload)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _serialize_global_custom(row)
+
+
+@router.put("/global-custom/{code}")
+def update_global_custom_ingredient(
+    code: str,
+    payload: GlobalCustomIngredientIn,
+    admin: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Super Admin : met à jour (ou enregistre si absent) une matière première globale / correction."""
+    normalized_code = code.strip().upper().replace(" ", "_")[:50]
+    row = db.scalar(
+        select(GlobalCustomIngredient).where(GlobalCustomIngredient.code == normalized_code)
+    )
+    if not row:
+        row = GlobalCustomIngredient(code=normalized_code, created_by=admin.id)
+        db.add(row)
+    _apply_global_custom_fields(row, payload)
+    db.commit()
+    db.refresh(row)
+    return _serialize_global_custom(row)
+
+
+@router.delete("/global-custom/{code}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_global_custom_ingredient(
+    code: str,
+    _: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Super Admin : supprime une matière première globale ajoutée manuellement."""
+    normalized_code = code.strip().upper()
+    row = db.scalar(
+        select(GlobalCustomIngredient).where(GlobalCustomIngredient.code == normalized_code)
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Matière première introuvable")
+    db.delete(row)
+    db.commit()

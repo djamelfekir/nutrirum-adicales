@@ -1,6 +1,6 @@
 import { Locale } from "./i18n";
 
-export type DisplayCurrency = "DZD" | "EUR" | "USD" | "MAD" | "TND" | "XOF";
+export type DisplayCurrency = "DZD" | "EUR" | "USD" | "TND" | "XOF";
 
 export const CURRENCY_OPTIONS: Array<{
   code: DisplayCurrency;
@@ -11,7 +11,6 @@ export const CURRENCY_OPTIONS: Array<{
   { code: "DZD", symbol: "DA", arSymbol: "دج", label: "DZD — Dinar algérien (DA)" },
   { code: "EUR", symbol: "€", arSymbol: "€", label: "EUR — Euro (€)" },
   { code: "USD", symbol: "$", arSymbol: "$", label: "USD — Dollar US ($)" },
-  { code: "MAD", symbol: "DH", arSymbol: "د.م", label: "MAD — Dirham marocain (DH)" },
   { code: "TND", symbol: "DT", arSymbol: "د.ت", label: "TND — Dinar tunisien (DT)" },
   { code: "XOF", symbol: "FCFA", arSymbol: "FCFA", label: "XOF — Franc CFA (FCFA)" },
 ];

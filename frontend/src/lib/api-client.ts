@@ -278,3 +278,77 @@ export async function adminListAllRationSnapshotsApi(
   const qs = search && search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
   return apiRequest<ApiRationSnapshot[]>(`/ration-snapshots/admin/all${qs}`, { method: "GET" }, token);
 }
+
+export interface ApiGlobalCustomIngredient {
+  id: string;
+  code: string;
+  name: string;
+  category: "forage" | "concentrate" | "byproduct" | "mineral_cmv" | "urea_additive";
+  is_global: boolean;
+  dm_pct: number;
+  ufl: number;
+  ufv: number;
+  pdin_g: number;
+  pdie_g: number;
+  uel: number;
+  ueb: number;
+  uem: number;
+  crude_fiber_pct: number;
+  ndf_pct: number;
+  adf_pct: number;
+  starch_pct: number;
+  fedna_enl_mcal: number;
+  fedna_em_mcal: number;
+  fedna_pb_g: number;
+  fedna_pdia_g: number;
+  ca_g: number;
+  p_g: number;
+  ee_pct: number;
+  sugars_pct: number;
+  na_g: number;
+  k_g: number;
+  cl_g: number;
+  s_g: number;
+  price_dzd_kg: number;
+  verification_status: "pending" | "verified";
+  verified_at?: string | null;
+  source_note?: string | null;
+}
+
+export async function listGlobalCustomIngredientsApi(): Promise<ApiGlobalCustomIngredient[]> {
+  return apiRequest<ApiGlobalCustomIngredient[]>("/ingredients/global-custom", { method: "GET" });
+}
+
+export async function createGlobalCustomIngredientApi(
+  token: string,
+  payload: Omit<ApiGlobalCustomIngredient, "id" | "is_global">
+): Promise<ApiGlobalCustomIngredient> {
+  return apiRequest<ApiGlobalCustomIngredient>(
+    "/ingredients/global-custom",
+    { method: "POST", body: JSON.stringify(payload) },
+    token
+  );
+}
+
+export async function updateGlobalCustomIngredientApi(
+  token: string,
+  code: string,
+  payload: Omit<ApiGlobalCustomIngredient, "id" | "is_global">
+): Promise<ApiGlobalCustomIngredient> {
+  return apiRequest<ApiGlobalCustomIngredient>(
+    `/ingredients/global-custom/${encodeURIComponent(code)}`,
+    { method: "PUT", body: JSON.stringify(payload) },
+    token
+  );
+}
+
+export async function deleteGlobalCustomIngredientApi(token: string, code: string): Promise<void> {
+  const res = await fetch(`${API_URL}/ingredients/global-custom/${encodeURIComponent(code)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok && res.status !== 204) {
+    const err = await res.json().catch(() => ({ detail: `Erreur suppression (${res.status})` }));
+    throw new Error(typeof err.detail === "string" ? err.detail : "Erreur suppression");
+  }
+}

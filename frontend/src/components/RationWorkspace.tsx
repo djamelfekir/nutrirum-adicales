@@ -95,12 +95,16 @@ import {
   adminListAllRationSnapshotsApi,
   adminListTenantRationSnapshotsApi,
   adminListTenantsApi,
+  createGlobalCustomIngredientApi,
   createRationSnapshotApi,
+  deleteGlobalCustomIngredientApi,
   deleteRationSnapshotApi,
   fetchMeApi,
   fetchPaymentContextApi,
   heartbeatApi,
+  listGlobalCustomIngredientsApi,
   listMyRationSnapshotsApi,
+  updateGlobalCustomIngredientApi,
   updateLocationApi,
 } from "@/lib/api-client";
 
@@ -328,6 +332,75 @@ export function RationWorkspace() {
       .finally(() => setAuthLoading(false));
   }, []);
 
+  // Chargement des matières premières globales ajoutées par le Super Admin (visibles par tous)
+  useEffect(() => {
+    if (!IS_PROD_MODE || !hydrated) return;
+    let cancelled = false;
+    listGlobalCustomIngredientsApi()
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows) || rows.length === 0) return;
+        const mapped: IngredientItem[] = rows.map((r) => ({
+          id: r.id,
+          code: r.code,
+          name: r.name,
+          category: r.category,
+          isGlobal: false,
+          dmPct: r.dm_pct,
+          ufl: r.ufl,
+          ufv: r.ufv,
+          pdinG: r.pdin_g,
+          pdieG: r.pdie_g,
+          uel: r.uel,
+          ueb: r.ueb,
+          uem: r.uem,
+          crudeFiberPct: r.crude_fiber_pct,
+          ndfPct: r.ndf_pct,
+          adfPct: r.adf_pct,
+          starchPct: r.starch_pct,
+          fednaEnlMcal: r.fedna_enl_mcal,
+          fednaEmMcal: r.fedna_em_mcal,
+          fednaPbG: r.fedna_pb_g,
+          fednaPdiaG: r.fedna_pdia_g,
+          caG: r.ca_g,
+          pG: r.p_g,
+          eePct: r.ee_pct,
+          sugarsPct: r.sugars_pct,
+          naG: r.na_g,
+          kG: r.k_g,
+          clG: r.cl_g,
+          sG: r.s_g,
+          priceDzdKg: r.price_dzd_kg,
+          verificationStatus: r.verification_status,
+          verifiedAt: r.verified_at ?? undefined,
+          sourceNote: r.source_note ?? undefined,
+        }));
+        setIngredients((prev) => {
+          const prevByCode = new Map(prev.map((i) => [i.code, i]));
+          const additions: IngredientItem[] = [];
+          for (const item of mapped) {
+            const existing = prevByCode.get(item.code);
+            if (!existing) {
+              additions.push(item);
+            } else {
+              prevByCode.set(item.code, {
+                ...item,
+                id: existing.isGlobal ? existing.id : item.id,
+                isGlobal: existing.isGlobal,
+                priceDzdKg: existing.priceDzdKg ?? item.priceDzdKg,
+                adminEdited: true,
+              });
+            }
+          }
+          const updated = prev.map((i) => prevByCode.get(i.code) ?? i);
+          return additions.length > 0 ? [...additions, ...updated] : updated;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated]);
+
   // Envoi d'un heartbeat toutes les 60 s tant que l'onglet est visible (suivi temps passé + IP)
   useEffect(() => {
     if (!IS_PROD_MODE || !authToken) return;
@@ -431,6 +504,14 @@ export function RationWorkspace() {
           const merged: IngredientItem[] = INITIAL_INGREDIENTS.map((catItem) => {
             const saved = savedByCode.get(catItem.code);
             if (!saved) return catItem;
+            if (saved.adminEdited) {
+              return {
+                ...catItem,
+                ...saved,
+                isGlobal: catItem.isGlobal,
+                id: catItem.id,
+              };
+            }
             return {
               ...catItem,
               priceDzdKg: saved.priceDzdKg ?? catItem.priceDzdKg,
@@ -791,13 +872,80 @@ export function RationWorkspace() {
     flash(`Ingrédient « ${item.name} » ajouté.`);
   };
 
+  const mapIngredientToApiPayload = (item: IngredientItem) => ({
+    code: item.code,
+    name: item.name,
+    category: item.category,
+    dm_pct: item.dmPct,
+    ufl: item.ufl,
+    ufv: item.ufv,
+    pdin_g: item.pdinG,
+    pdie_g: item.pdieG,
+    uel: item.uel,
+    ueb: item.ueb,
+    uem: item.uem,
+    crude_fiber_pct: item.crudeFiberPct,
+    ndf_pct: item.ndfPct,
+    adf_pct: item.adfPct,
+    starch_pct: item.starchPct,
+    fedna_enl_mcal: item.fednaEnlMcal,
+    fedna_em_mcal: item.fednaEmMcal,
+    fedna_pb_g: item.fednaPbG,
+    fedna_pdia_g: item.fednaPdiaG,
+    ca_g: item.caG,
+    p_g: item.pG,
+    ee_pct: item.eePct ?? 0,
+    sugars_pct: item.sugarsPct ?? 0,
+    na_g: item.naG ?? 0,
+    k_g: item.kG ?? 0,
+    cl_g: item.clG ?? 0,
+    s_g: item.sG ?? 0,
+    price_dzd_kg: item.priceDzdKg,
+    verification_status: item.verificationStatus,
+    verified_at: item.verifiedAt ?? null,
+    source_note: item.sourceNote ?? null,
+  });
+
+  const handleCreateGlobalIngredient = async (created: IngredientItem) => {
+    setIngredients((prev) => [created, ...prev]);
+    if (IS_PROD_MODE && authToken && isDev) {
+      try {
+        const saved = await createGlobalCustomIngredientApi(authToken, mapIngredientToApiPayload(created));
+        setIngredients((prev) =>
+          prev.map((i) => (i.code === created.code ? { ...i, id: saved.id } : i))
+        );
+        flash(`« ${created.name} » ajoutée et publiée pour tous les utilisateurs.`);
+      } catch (err) {
+        setIngredients((prev) => prev.filter((i) => i.id !== created.id));
+        flash(err instanceof Error ? err.message : "Erreur lors de l'enregistrement serveur.");
+      }
+      return;
+    }
+    flash(`« ${created.name} » ajoutée dans Admin / Dev.`);
+  };
+
   const handleUpdateIngredient = (updated: IngredientItem) => {
-    setIngredients((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+    const stamped: IngredientItem = { ...updated, adminEdited: true };
+    setIngredients((prev) => prev.map((i) => (i.id === updated.id ? stamped : i)));
+    if (IS_PROD_MODE && authToken && isDev) {
+      updateGlobalCustomIngredientApi(authToken, stamped.code, mapIngredientToApiPayload(stamped)).catch(
+        () => {}
+      );
+    }
     flash(
       updated.verificationStatus === "verified"
         ? `« ${updated.name} » mis à jour et marqué Vérifié.`
         : `« ${updated.name} » mis à jour.`
     );
+  };
+
+  const handleDeleteGlobalIngredient = (item: IngredientItem) => {
+    setIngredients((prev) => prev.filter((i) => i.code !== item.code));
+    setVisibleCodes((prev) => prev.filter((c) => c !== item.code));
+    if (IS_PROD_MODE && authToken && isDev && !item.isGlobal) {
+      deleteGlobalCustomIngredientApi(authToken, item.code).catch(() => {});
+    }
+    flash(`« ${item.name} » supprimée.`);
   };
 
   const handleVerifyAll = () => {
@@ -2026,15 +2174,6 @@ export function RationWorkspace() {
                             ? "Formulation currency"
                             : "Monnaie / Devise de formulation"}
                     </h2>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      {locale === "ar"
-                        ? "تُحدَّد تلقائياً حسب بلدك (دج في الجزائر، يورو خارج الجزائر) ويمكنك تغييرها في أي وقت."
-                        : locale === "es"
-                          ? "Se selecciona automáticamente según su país (DZD en Argelia, EUR fuera de Argelia) y puede cambiarla en cualquier momento."
-                          : locale === "en"
-                            ? "Automatically set based on your country (DZD in Algeria, EUR outside Algeria). You can change it anytime."
-                            : "Sélectionnée automatiquement selon votre pays (DZD en Algérie, EUR en Europe / hors Algérie). Modifiable à tout moment."}
-                    </p>
                   </div>
                   <select
                     value={currency}
@@ -2878,6 +3017,8 @@ export function RationWorkspace() {
             <AdminNutrientsPanel
               ingredients={isFree && !isDev ? visibleIngredients : ingredients}
               onUpdateIngredient={handleUpdateIngredient}
+              onCreateIngredient={isDev ? handleCreateGlobalIngredient : undefined}
+              onDeleteIngredient={isDev ? handleDeleteGlobalIngredient : undefined}
               onVerifyAll={handleVerifyAll}
               locale={locale}
               readOnly={!isDev}

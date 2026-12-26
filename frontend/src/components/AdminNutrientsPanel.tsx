@@ -6,16 +6,25 @@ import {
   Clock,
   Download,
   Edit3,
+  Plus,
   Search,
   ShieldCheck,
+  Trash2,
   X,
 } from "lucide-react";
-import { IngredientItem } from "@/lib/types";
+import { IngredientCategory, IngredientItem } from "@/lib/types";
+import { computeBacaMeq } from "@/lib/inra-local";
 import { Locale, TRANSLATIONS, translateCategory, translateIngredientName } from "@/lib/i18n";
+
+function formatBaca(val: number): string {
+  return val > 0 ? `+${val}` : String(val);
+}
 
 interface AdminNutrientsPanelProps {
   ingredients: IngredientItem[];
   onUpdateIngredient: (updated: IngredientItem) => void;
+  onCreateIngredient?: (created: IngredientItem) => void;
+  onDeleteIngredient?: (item: IngredientItem) => void;
   onVerifyAll: () => void;
   locale?: Locale;
   readOnly?: boolean;
@@ -27,6 +36,8 @@ type ViewMode = "all" | "INRA" | "FEDNA";
 export function AdminNutrientsPanel({
   ingredients,
   onUpdateIngredient,
+  onCreateIngredient,
+  onDeleteIngredient,
   onVerifyAll,
   locale = "fr",
   readOnly = false,
@@ -36,6 +47,48 @@ export function AdminNutrientsPanel({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("all");
   const [editing, setEditing] = useState<IngredientItem | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const openCreateModal = () => {
+    const suffix = Date.now().toString().slice(-4);
+    setModalError(null);
+    setIsCreating(true);
+    setEditing({
+      id: `admin-custom-${Date.now()}`,
+      code: `MP_${suffix}`,
+      name: "",
+      category: "concentrate",
+      isGlobal: false,
+      dmPct: 88,
+      ufl: 0.9,
+      ufv: 0.85,
+      pdinG: 100,
+      pdieG: 95,
+      uel: 0,
+      ueb: 0,
+      uem: 0,
+      crudeFiberPct: 8,
+      ndfPct: 22,
+      adfPct: 10,
+      starchPct: 15,
+      fednaEnlMcal: 1.5,
+      fednaEmMcal: 2.5,
+      fednaPbG: 150,
+      fednaPdiaG: 45,
+      caG: 2.0,
+      pG: 3.0,
+      eePct: 3.0,
+      sugarsPct: 3.0,
+      naG: 0.5,
+      kG: 6.0,
+      clG: 1.0,
+      sG: 1.5,
+      priceDzdKg: 50,
+      verificationStatus: "pending",
+      sourceNote: "",
+    });
+  };
 
   const verifiedCount = useMemo(
     () => ingredients.filter((i) => i.verificationStatus === "verified").length,
@@ -57,14 +110,16 @@ export function AdminNutrientsPanel({
       "inra_ufl", "inra_ufv", "inra_pdin_g", "inra_pdie_g", "inra_uel", "inra_ueb", "inra_uem",
       "cb_pct", "ndf_fnd_pct", "adf_fad_pct", "starch_pct",
       "fedna_enl_mcal", "fedna_em_mcal", "fedna_pb_g", "fedna_pdia_g",
-      "ca_g", "p_g", "price_dzd_kg", "verification_status", "source_note",
+      "ca_g", "p_g", "na_g", "k_g", "cl_g", "s_g", "baca_meq_kg_dm",
+      "price_dzd_kg", "verification_status", "source_note",
     ];
     const rows = ingredients.map((i) => [
       i.code, `"${i.name.replace(/"/g, '""')}"`, i.category, i.dmPct,
       i.ufl, i.ufv, i.pdinG, i.pdieG, i.uel, i.ueb, i.uem,
       i.crudeFiberPct, i.ndfPct, i.adfPct, i.starchPct,
       i.fednaEnlMcal, i.fednaEmMcal, i.fednaPbG, i.fednaPdiaG,
-      i.caG, i.pG, i.priceDzdKg, i.verificationStatus,
+      i.caG, i.pG, i.naG ?? 0, i.kG ?? 0, i.clG ?? 0, i.sG ?? 0, computeBacaMeq(i),
+      i.priceDzdKg, i.verificationStatus,
       `"${(i.sourceNote || "").replace(/"/g, '""')}"`,
     ]);
     const csv = [headers.join(";"), ...rows.map((r) => r.join(";"))].join("\n");
@@ -89,11 +144,38 @@ export function AdminNutrientsPanel({
 
   const handleSaveModal = (markVerified: boolean) => {
     if (readOnly || !editing) return;
-    onUpdateIngredient({
+    const cleanName = editing.name.trim();
+    const cleanCode = editing.code.trim().toUpperCase().replace(/\s+/g, "_");
+    if (!cleanName) {
+      setModalError("Veuillez saisir le nom de la matière première.");
+      return;
+    }
+    if (!cleanCode) {
+      setModalError("Veuillez saisir un code unique (ex: SON_AVOINE).");
+      return;
+    }
+    if (editing.dmPct <= 0 || editing.dmPct > 100) {
+      setModalError("Le taux de Matière Sèche (% MS) doit être compris entre 1 et 100.");
+      return;
+    }
+    if (isCreating && ingredients.some((i) => i.code.toUpperCase() === cleanCode)) {
+      setModalError(`Le code « ${cleanCode} » existe déjà. Choisissez un autre code.`);
+      return;
+    }
+    const finalItem: IngredientItem = {
       ...editing,
+      code: cleanCode,
+      name: cleanName,
       verificationStatus: markVerified ? "verified" : editing.verificationStatus,
       verifiedAt: markVerified ? new Date().toLocaleDateString("fr-DZ") : editing.verifiedAt,
-    });
+    };
+    if (isCreating && onCreateIngredient) {
+      onCreateIngredient(finalItem);
+    } else {
+      onUpdateIngredient(finalItem);
+    }
+    setModalError(null);
+    setIsCreating(false);
     setEditing(null);
   };
 
@@ -142,6 +224,16 @@ export function AdminNutrientsPanel({
 
           {!readOnly && (
             <div className="flex flex-wrap gap-2">
+              {onCreateIngredient && (
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#77bc1f] px-3 py-1.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#66a319]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Ajouter une matière première
+                </button>
+              )}
               <button
                 onClick={exportCsv}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -264,6 +356,7 @@ export function AdminNutrientsPanel({
                 <th className="px-2 py-2.5 text-right font-bold">Amid.%</th>
                 <th className="px-2 py-2.5 text-right font-bold">Ca g</th>
                 <th className="px-2 py-2.5 text-right font-bold">P g</th>
+                <th className="bg-sky-50 px-2 py-2.5 text-right font-bold text-sky-900">BACA</th>
                 {!readOnly && <th className="px-3 py-2.5 text-right font-bold">Action</th>}
               </tr>
             </thead>
@@ -271,7 +364,14 @@ export function AdminNutrientsPanel({
               {filtered.map((ing) => (
                 <tr key={ing.id} className="hover:bg-slate-50">
                   <td className="sticky start-0 z-10 bg-white px-3 py-2">
-                    <div className="font-bold text-slate-900">{translateIngredientName(ing.code, ing.name, locale)}</div>
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                      <span>{translateIngredientName(ing.code, ing.name, locale)}</span>
+                      {ing.code.startsWith("ADIC_") && (
+                        <span className="rounded bg-[#77bc1f]/15 px-1.5 py-0.5 text-[9px] font-extrabold text-brand-800">
+                          ADICALES
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[10px] text-slate-500">
                       {ing.code} · {translateCategory(ing.category, locale)}
                     </div>
@@ -315,10 +415,27 @@ export function AdminNutrientsPanel({
                   <td className="px-2 py-2 text-right">{ing.starchPct}</td>
                   <td className="px-2 py-2 text-right">{ing.caG}</td>
                   <td className="px-2 py-2 text-right">{ing.pG}</td>
+                  {(() => {
+                    const baca = computeBacaMeq(ing);
+                    return (
+                      <td
+                        className={`bg-sky-50/40 px-2 py-2 text-right font-bold ${
+                          baca > 0 ? "text-emerald-700" : baca < 0 ? "text-rose-700" : "text-slate-500"
+                        }`}
+                        title="BACA (mEq/kg MS) = 43,5×Na + 25,6×K − 28,2×Cl − 62,4×S"
+                      >
+                        {formatBaca(baca)}
+                      </td>
+                    );
+                  })()}
                   {!readOnly && (
                     <td className="px-3 py-2 text-right">
                       <button
-                        onClick={() => setEditing({ ...ing })}
+                        onClick={() => {
+                          setModalError(null);
+                          setIsCreating(false);
+                          setEditing({ ...ing });
+                        }}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 hover:border-brand-600 hover:text-brand-800"
                       >
                         <Edit3 className="h-3 w-3" />
@@ -340,29 +457,62 @@ export function AdminNutrientsPanel({
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Fiche nutritionnelle complète — {editing.name}
+                  {isCreating
+                    ? "Nouvelle matière première (globale)"
+                    : `Fiche nutritionnelle complète — ${editing.name}`}
                 </h3>
                 <p className="text-xs text-slate-500">
                   Toutes les valeurs nutritionnelles sont exprimées <strong>par kg de Matière Sèche (MS)</strong>.
+                  {isCreating && " Visible par tous les utilisateurs après enregistrement."}
                 </p>
               </div>
               <button
-                onClick={() => setEditing(null)}
+                onClick={() => {
+                  setEditing(null);
+                  setIsCreating(false);
+                  setModalError(null);
+                }}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
+            {modalError && (
+              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {modalError}
+              </div>
+            )}
+
             <div className="mt-4 space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <label className="col-span-2 font-semibold text-slate-700">
-                  Nom
+                <label className="font-semibold text-slate-700">
+                  Code unique
                   <input
-                    value={editing.name}
-                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-normal"
+                    value={editing.code}
+                    disabled={!isCreating}
+                    onChange={(e) => setEditing({ ...editing, code: e.target.value.toUpperCase() })}
+                    placeholder="Ex: TOURT_TOURN"
+                    className={`mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs ${
+                      !isCreating ? "bg-slate-100 text-slate-500" : ""
+                    }`}
                   />
+                </label>
+                <label className="font-semibold text-slate-700">
+                  Catégorie
+                  <select
+                    value={editing.category}
+                    onChange={(e) =>
+                      setEditing({ ...editing, category: e.target.value as IngredientCategory })
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-normal"
+                  >
+                    <option value="forage">Fourrage</option>
+                    <option value="concentrate">Concentré</option>
+                    <option value="byproduct">Sous-produit</option>
+                    <option value="mineral_cmv">Minéral / CMV</option>
+                    <option value="urea_additive">Urée / Additif</option>
+                  </select>
                 </label>
                 <label className="font-semibold text-slate-700">
                   % MS
@@ -373,11 +523,20 @@ export function AdminNutrientsPanel({
                   />
                 </label>
                 <label className="font-semibold text-slate-700">
-                  Prix (DA/kg brut)
+                  Prix réf. (/kg brut)
                   <input
                     type="number" step="0.5" value={editing.priceDzdKg}
                     onChange={(e) => updateNum("priceDzdKg", e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 tabular-nums"
+                  />
+                </label>
+                <label className="col-span-2 sm:col-span-4 font-semibold text-slate-700">
+                  Nom de la matière première
+                  <input
+                    value={editing.name}
+                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                    placeholder="Ex: Tourteau de tournesol décortiqué"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-normal"
                   />
                 </label>
               </div>
@@ -423,6 +582,36 @@ export function AdminNutrientsPanel({
                 </div>
               </div>
 
+              <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase text-sky-900">
+                    Électrolytes &amp; BACA (mEq/kg MS)
+                  </span>
+                  {(() => {
+                    const liveBaca = computeBacaMeq(editing);
+                    return (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums ${
+                          liveBaca > 0
+                            ? "bg-emerald-100 text-emerald-800"
+                            : liveBaca < 0
+                              ? "bg-rose-100 text-rose-800"
+                              : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        BACA : {formatBaca(liveBaca)} mEq/kg MS
+                      </span>
+                    );
+                  })()}
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <NumField label="Na (g/kg MS)" step="0.01" value={editing.naG ?? 0} onChange={(v) => updateNum("naG", v)} />
+                  <NumField label="K (g/kg MS)" step="0.01" value={editing.kG ?? 0} onChange={(v) => updateNum("kG", v)} />
+                  <NumField label="Cl (g/kg MS)" step="0.01" value={editing.clG ?? 0} onChange={(v) => updateNum("clG", v)} />
+                  <NumField label="S (g/kg MS)" step="0.01" value={editing.sG ?? 0} onChange={(v) => updateNum("sG", v)} />
+                </div>
+              </div>
+
               <label className="block font-semibold text-slate-700">
                 Source / Note d&apos;audit (laboratoire, bulletin analyse, édition table FEDNA/INRA)
                 <input
@@ -434,26 +623,49 @@ export function AdminNutrientsPanel({
               </label>
             </div>
 
-            <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
-              <button
-                onClick={() => setEditing(null)}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                {t.btnCancel}
-              </button>
-              <button
-                onClick={() => handleSaveModal(false)}
-                className="rounded-lg border border-brand-600 px-4 py-2 text-xs font-bold text-brand-800 hover:bg-brand-50"
-              >
-                {t.btnSave}
-              </button>
-              <button
-                onClick={() => handleSaveModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                {t.btnSaveVerify}
-              </button>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4">
+              <div>
+                {!isCreating && !editing.isGlobal && onDeleteIngredient && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`Supprimer définitivement « ${editing.name} » ?`)) {
+                        onDeleteIngredient(editing);
+                        setEditing(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Supprimer
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  onClick={() => {
+                    setEditing(null);
+                    setIsCreating(false);
+                    setModalError(null);
+                  }}
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {t.btnCancel}
+                </button>
+                <button
+                  onClick={() => handleSaveModal(false)}
+                  className="rounded-lg border border-brand-600 px-4 py-2 text-xs font-bold text-brand-800 hover:bg-brand-50"
+                >
+                  {t.btnSave}
+                </button>
+                <button
+                  onClick={() => handleSaveModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {t.btnSaveVerify}
+                </button>
+              </div>
             </div>
           </div>
         </div>

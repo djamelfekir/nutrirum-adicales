@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeftRight,
   BookmarkPlus,
+  BookOpen,
   Calculator,
   Copy,
   Edit3,
@@ -431,13 +432,10 @@ export function RationWorkspace() {
 
   const isFree = tier === "free";
   const isDev = tier === "dev";
-  const canAccessAdmin = tier === "pro" || tier === "dev";
-
-  // Si on repasse en Gratuit alors qu'on était sur Admin ou FEDNA, on sécurise l'état
+  // Si on repasse en Gratuit alors qu'on était sur FEDNA, on sécurise l'état
   useEffect(() => {
-    if (isFree && tab === "admin") setTab("ration");
     if (isFree && standard === "FEDNA") setStandard("INRA");
-  }, [isFree, tab, standard]);
+  }, [isFree, standard]);
 
   // Filtrage strict selon abonnement ET sélection personnalisée des matières premières affichées dans Ration
   const visibleIngredients = useMemo(() => {
@@ -819,16 +817,28 @@ export function RationWorkspace() {
       shortLabel: locale === "ar" ? "ميدان" : locale === "es" ? "Campo" : locale === "en" ? "Field" : "Terrain",
       icon: Truck,
     },
-    ...(canAccessAdmin
-      ? [
-          {
-            id: "admin" as const,
-            label: isDev ? t.navAdminDev : `${t.navAdmin} (${pendingCount})`,
-            shortLabel: t.navAdmin,
-            icon: ShieldCheck,
-          },
-        ]
-      : []),
+    {
+      id: "admin" as const,
+      label: isDev
+        ? t.navAdminDev
+        : locale === "ar"
+          ? "المواد الأولية"
+          : locale === "es"
+            ? "Materias primas"
+            : locale === "en"
+              ? "Raw materials"
+              : "Matières premières",
+      shortLabel: isDev
+        ? t.navAdmin
+        : locale === "ar"
+          ? "المواد"
+          : locale === "es"
+            ? "Materias"
+            : locale === "en"
+              ? "Feeds"
+              : "Matières",
+      icon: isDev ? ShieldCheck : BookOpen,
+    },
     { id: "report" as const, label: t.navReport, shortLabel: t.navReportShort, icon: FileText },
   ];
 
@@ -2495,8 +2505,8 @@ export function RationWorkspace() {
           />
         )}
 
-        {/* ONGLET 4 : ADMIN (PRO = nutriments, DEV = nutriments + licences) */}
-        {tab === "admin" && canAccessAdmin && (
+        {/* ONGLET 4 : ADMIN (Super Admin = gestion complète) / MATIÈRES PREMIÈRES (utilisateurs = lecture seule) */}
+        {tab === "admin" && (
           <div className="space-y-6">
             {isDev && (
               <DevClientsPanel
@@ -2507,10 +2517,11 @@ export function RationWorkspace() {
               />
             )}
             <AdminNutrientsPanel
-              ingredients={ingredients}
+              ingredients={isFree && !isDev ? visibleIngredients : ingredients}
               onUpdateIngredient={handleUpdateIngredient}
               onVerifyAll={handleVerifyAll}
               locale={locale}
+              readOnly={!isDev}
             />
           </div>
         )}

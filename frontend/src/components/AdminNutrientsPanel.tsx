@@ -18,6 +18,7 @@ interface AdminNutrientsPanelProps {
   onUpdateIngredient: (updated: IngredientItem) => void;
   onVerifyAll: () => void;
   locale?: Locale;
+  readOnly?: boolean;
 }
 
 type StatusFilter = "all" | "pending" | "verified";
@@ -28,6 +29,7 @@ export function AdminNutrientsPanel({
   onUpdateIngredient,
   onVerifyAll,
   locale = "fr",
+  readOnly = false,
 }: AdminNutrientsPanelProps) {
   const t = TRANSLATIONS[locale];
   const [search, setSearch] = useState("");
@@ -43,11 +45,11 @@ export function AdminNutrientsPanel({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return ingredients.filter((i) => {
-      if (statusFilter !== "all" && i.verificationStatus !== statusFilter) return false;
+      if (!readOnly && statusFilter !== "all" && i.verificationStatus !== statusFilter) return false;
       if (q && !i.name.toLowerCase().includes(q) && !i.code.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [ingredients, search, statusFilter]);
+  }, [ingredients, search, statusFilter, readOnly]);
 
   const exportCsv = () => {
     const headers = [
@@ -86,7 +88,7 @@ export function AdminNutrientsPanel({
   };
 
   const handleSaveModal = (markVerified: boolean) => {
-    if (!editing) return;
+    if (readOnly || !editing) return;
     onUpdateIngredient({
       ...editing,
       verificationStatus: markVerified ? "verified" : editing.verificationStatus,
@@ -105,7 +107,7 @@ export function AdminNutrientsPanel({
 
   return (
     <div className="space-y-5">
-      {/* Bannière de contrôle administrateur */}
+      {/* Bannière */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -114,54 +116,74 @@ export function AdminNutrientsPanel({
             </div>
             <div>
               <h2 className="text-sm font-extrabold text-slate-900">
-                {t.adminTitle}
+                {readOnly
+                  ? locale === "ar"
+                    ? "قائمة المواد الأولية"
+                    : locale === "es"
+                      ? "Lista de materias primas"
+                      : locale === "en"
+                        ? "Raw materials list"
+                        : "Liste des matières premières"
+                  : t.adminTitle}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                {t.adminSub}
+                {readOnly
+                  ? locale === "ar"
+                    ? "القيم الغذائية المرجعية (INRA 2018 و FEDNA 2019) لكل كغ مادة جافة — للعرض فقط."
+                    : locale === "es"
+                      ? "Valores nutricionales de referencia (INRA 2018 y FEDNA 2019) por kg MS — solo lectura."
+                      : locale === "en"
+                        ? "Reference nutritional values (INRA 2018 & FEDNA 2019) per kg DM — read-only."
+                        : "Valeurs nutritionnelles de référence (INRA 2018 & FEDNA 2019) par kg de MS — consultation uniquement."
+                  : t.adminSub}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={exportCsv}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {t.exportCsv}
-            </button>
-            <button
-              onClick={exportJson}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {t.exportJson}
-            </button>
-            <button
-              onClick={onVerifyAll}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-800"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {t.verifyAll}
-            </button>
-          </div>
+          {!readOnly && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={exportCsv}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t.exportCsv}
+              </button>
+              <button
+                onClick={exportJson}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {t.exportJson}
+              </button>
+              <button
+                onClick={onVerifyAll}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-800"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {t.verifyAll}
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Barre de progression de vérification */}
-        <div className="mt-4">
-          <div className="mb-1 flex justify-between text-xs font-semibold">
-            <span className="text-slate-700">
-              {t.progressLabel} : {verifiedCount} / {ingredients.length} {t.verifiedWord}
-            </span>
-            <span className="text-brand-800">{pct}%</span>
+        {/* Barre de progression de vérification (super admin uniquement) */}
+        {!readOnly && (
+          <div className="mt-4">
+            <div className="mb-1 flex justify-between text-xs font-semibold">
+              <span className="text-slate-700">
+                {t.progressLabel} : {verifiedCount} / {ingredients.length} {t.verifiedWord}
+              </span>
+              <span className="text-brand-800">{pct}%</span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div
+                className="h-full rounded-full bg-[#77bc1f] transition-all duration-300"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
           </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
-            <div
-              className="h-full rounded-full bg-[#77bc1f] transition-all duration-300"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Filtres */}
@@ -178,19 +200,21 @@ export function AdminNutrientsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-            {(["all", "pending", "verified"] as const).map((s) => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`rounded-lg px-2.5 py-1 transition ${
-                  statusFilter === s ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
-                }`}
-              >
-                {s === "all" ? t.statusAll : s === "pending" ? t.statusPending : t.statusVerified}
-              </button>
-            ))}
-          </div>
+          {!readOnly && (
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+              {(["all", "pending", "verified"] as const).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setStatusFilter(s)}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    statusFilter === s ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+                  }`}
+                >
+                  {s === "all" ? t.statusAll : s === "pending" ? t.statusPending : t.statusVerified}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
             {(["all", "INRA", "FEDNA"] as const).map((v) => (
@@ -215,7 +239,7 @@ export function AdminNutrientsPanel({
             <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
               <tr>
                 <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2.5 text-left font-bold">Matière première</th>
-                <th className="px-2 py-2.5 text-center font-bold">Statut</th>
+                {!readOnly && <th className="px-2 py-2.5 text-center font-bold">Statut</th>}
                 <th className="px-2 py-2.5 text-right font-bold">MS%</th>
                 {(viewMode === "all" || viewMode === "INRA") && (
                   <>
@@ -240,7 +264,7 @@ export function AdminNutrientsPanel({
                 <th className="px-2 py-2.5 text-right font-bold">Amid.%</th>
                 <th className="px-2 py-2.5 text-right font-bold">Ca g</th>
                 <th className="px-2 py-2.5 text-right font-bold">P g</th>
-                <th className="px-3 py-2.5 text-right font-bold">Action</th>
+                {!readOnly && <th className="px-3 py-2.5 text-right font-bold">Action</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -252,19 +276,21 @@ export function AdminNutrientsPanel({
                       {ing.code} · {translateCategory(ing.category, locale)}
                     </div>
                   </td>
-                  <td className="px-2 py-2 text-center">
-                    {ing.verificationStatus === "verified" ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-                        <CheckCircle2 className="h-3 w-3" />
-                        {t.statusVerified}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-200">
-                        <Clock className="h-3 w-3" />
-                        {t.statusPending}
-                      </span>
-                    )}
-                  </td>
+                  {!readOnly && (
+                    <td className="px-2 py-2 text-center">
+                      {ing.verificationStatus === "verified" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {t.statusVerified}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-200">
+                          <Clock className="h-3 w-3" />
+                          {t.statusPending}
+                        </span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-2 py-2 text-right font-semibold">{ing.dmPct}</td>
                   {(viewMode === "all" || viewMode === "INRA") && (
                     <>
@@ -289,15 +315,17 @@ export function AdminNutrientsPanel({
                   <td className="px-2 py-2 text-right">{ing.starchPct}</td>
                   <td className="px-2 py-2 text-right">{ing.caG}</td>
                   <td className="px-2 py-2 text-right">{ing.pG}</td>
-                  <td className="px-3 py-2 text-right">
-                    <button
-                      onClick={() => setEditing({ ...ing })}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 hover:border-brand-600 hover:text-brand-800"
-                    >
-                      <Edit3 className="h-3 w-3" />
-                      {t.btnEdit}
-                    </button>
-                  </td>
+                  {!readOnly && (
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        onClick={() => setEditing({ ...ing })}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 hover:border-brand-600 hover:text-brand-800"
+                      >
+                        <Edit3 className="h-3 w-3" />
+                        {t.btnEdit}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -305,8 +333,8 @@ export function AdminNutrientsPanel({
         </div>
       </div>
 
-      {/* Modal de vérification / édition complète */}
-      {editing && (
+      {/* Modal de vérification / édition complète (super admin uniquement) */}
+      {!readOnly && editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
           <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">

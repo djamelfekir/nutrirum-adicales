@@ -37,10 +37,12 @@ const COPY = {
       "Accès Admin (vérification complète des nutriments)",
       "Rapport PDF client propre sans filigrane TEST",
     ],
-    receiptNote:
-      "Effectuez votre versement par CCP ou BaridiMob, puis scannez votre reçu et envoyez-le par email à nutrirum@adicales.com avec l'email d'inscription de votre compte et la formule choisie pour activation.",
+    dzAccepted: "Paiements acceptés : Edahabia, CIB, CCP & BaridiMob",
+    dzContactMsg: "Pour un abonnement, veuillez contacter par email.",
+    dzContactHint:
+      "Envoyez-nous l'email d'inscription de votre compte et la formule choisie : nous vous répondrons avec les coordonnées bancaires, CCP ou Edahabia pour effectuer le paiement. L'activation se fait par email dès réception du justificatif.",
+    dzSendBtn: "Demander les coordonnées par email",
     emailLabel: "Email d'inscription de votre compte",
-    sendEmailBtn: "Envoyer le reçu CCP / BaridiMob par email",
     submitBtn: "Enregistrer ma demande",
     paypalAccepted: "Paiements acceptés via PayPal",
     paypalContactMsg: "Pour un abonnement, veuillez contacter par email.",
@@ -64,10 +66,12 @@ const COPY = {
       "الوصول لصفحة الإدارة ومراجعة العناصر الغذائية",
       "تقرير PDF احترافي بدون علامة مائية TEST",
     ],
-    receiptNote:
-      "قم بالدفع عبر CCP أو بريدي موب، ثم امسح إيصال الدفع وأرسله عبر البريد الإلكتروني إلى nutrirum@adicales.com مع البريد المسجل في حسابك والباقة المختارة لتفعيل الاشتراك.",
+    dzAccepted: "الدفع المقبول: البطاقة الذهبية، CIB، CCP وبريدي موب",
+    dzContactMsg: "للاشتراك، يرجى التواصل عبر البريد الإلكتروني.",
+    dzContactHint:
+      "أرسل لنا البريد الإلكتروني المسجل في حسابك والباقة المختارة وسنرسل لك بيانات الحساب البنكي أو CCP أو الذهبية لإتمام الدفع. يتم التفعيل عبر البريد الإلكتروني بعد إرسال وصل الدفع.",
+    dzSendBtn: "طلب بيانات الدفع عبر البريد",
     emailLabel: "البريد الإلكتروني المسجل في حسابك",
-    sendEmailBtn: "إرسال إيصال CCP / بريدي موب عبر البريد",
     submitBtn: "تسجيل طلب التفعيل",
     paypalAccepted: "نقبل الدفع عبر PayPal",
     paypalContactMsg: "للاشتراك، يرجى التواصل عبر البريد الإلكتروني.",
@@ -91,10 +95,12 @@ const COPY = {
       "Acceso Admin (verificación de nutrientes)",
       "Informe PDF profesional sin marca TEST",
     ],
-    receiptNote:
-      "Realice el ingreso por CCP o BaridiMob, escanee el recibo y envíelo por email a nutrirum@adicales.com indicando el email de registro de su cuenta y el plan elegido para activarlo.",
+    dzAccepted: "Pagos aceptados: Edahabia, CIB, CCP y BaridiMob",
+    dzContactMsg: "Para una suscripción, por favor contacte por email.",
+    dzContactHint:
+      "Envíenos el email de registro de su cuenta y el plan elegido: le responderemos con los datos bancarios, CCP o Edahabia para realizar el pago. La activación se realiza por email tras recibir el comprobante.",
+    dzSendBtn: "Solicitar datos de pago por email",
     emailLabel: "Email de registro de su cuenta",
-    sendEmailBtn: "Enviar recibo CCP / BaridiMob por email",
     submitBtn: "Registrar mi solicitud",
     paypalAccepted: "Pagos aceptados a través de PayPal",
     paypalContactMsg: "Para una suscripción, por favor contacte por email.",
@@ -118,10 +124,12 @@ const COPY = {
       "Admin access (full nutrient verification)",
       "Clean client PDF reports without TEST watermark",
     ],
-    receiptNote:
-      "Complete your transfer via CCP or BaridiMob, then scan and email your receipt to nutrirum@adicales.com along with your account registration email and chosen plan for activation.",
+    dzAccepted: "Accepted payments: Edahabia, CIB, CCP & BaridiMob",
+    dzContactMsg: "For a subscription, please contact us by email.",
+    dzContactHint:
+      "Send us your account registration email and chosen plan: we will reply with our bank, CCP or Edahabia details to complete payment. Activation is completed by email upon receipt confirmation.",
+    dzSendBtn: "Email us for payment details",
     emailLabel: "Your account registration email",
-    sendEmailBtn: "Email CCP / BaridiMob receipt",
     submitBtn: "Submit activation request",
     paypalAccepted: "Payments accepted via PayPal",
     paypalContactMsg: "For a subscription, please contact us by email.",
@@ -132,6 +140,43 @@ const COPY = {
   },
 } as const;
 
+function AlgeriaPaymentBadges({ label }: { label: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-center">
+      <div className="text-[11px] font-bold text-slate-700">{label}</div>
+      <div className="flex flex-wrap items-center justify-center gap-2.5 select-none">
+        {/* Badge Edahabia (Algérie Poste — sans redirection) */}
+        <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-gradient-to-r from-[#00338D] to-[#0B4EA2] px-3 py-1.5 shadow-sm">
+          <svg width="20" height="14" viewBox="0 0 24 16" aria-hidden="true">
+            <rect x="1" y="1" width="22" height="14" rx="2.5" fill="#F5C518" stroke="#D4A017" strokeWidth="1" />
+            <rect x="4" y="5" width="6" height="5" rx="1" fill="#00338D" opacity="0.25" />
+            <line x1="12" y1="5" x2="20" y2="5" stroke="#00338D" strokeWidth="1.2" />
+            <line x1="12" y1="9" x2="18" y2="9" stroke="#00338D" strokeWidth="1.2" />
+          </svg>
+          <span className="text-[11px] font-extrabold tracking-wide text-[#F5C518]">
+            EDAHABIA
+          </span>
+        </span>
+
+        {/* Badge CIB (Interbancaire Algérie — sans redirection) */}
+        <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 shadow-sm">
+          <svg width="20" height="14" viewBox="0 0 24 16" aria-hidden="true">
+            <rect x="1" y="1" width="22" height="14" rx="2.5" fill="#006633" />
+            <circle cx="17" cy="8" r="3.5" fill="#E31B23" opacity="0.9" />
+            <rect x="4" y="5" width="5" height="6" rx="0.8" fill="#FFFFFF" opacity="0.85" />
+          </svg>
+          <span className="text-[11px] font-black tracking-wider text-[#006633]">CIB</span>
+        </span>
+
+        {/* Badge CCP / BaridiMob */}
+        <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-extrabold text-slate-700 shadow-sm">
+          CCP • BaridiMob
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function PayPalBadges({ label }: { label: string }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-center">
@@ -139,13 +184,7 @@ function PayPalBadges({ label }: { label: string }) {
       <div className="flex flex-wrap items-center justify-center gap-2.5 select-none">
         {/* Logo PayPal statique (sans redirection) */}
         <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
-          <svg
-            width="76"
-            height="20"
-            viewBox="0 0 100 26"
-            aria-label="PayPal"
-            role="img"
-          >
+          <svg width="76" height="20" viewBox="0 0 100 26" aria-label="PayPal" role="img">
             <text
               x="0"
               y="20"
@@ -265,10 +304,10 @@ export function ActivationModal({
     locale
   )})`;
 
-  const receiptMailHref = `mailto:${ACTIVATION_EMAIL}?subject=${encodeURIComponent(
-    `Activation NutriRum PRO — Reçu CCP / BaridiMob — ${selectedLabel}`
+  const dzMailHref = `mailto:${ACTIVATION_EMAIL}?subject=${encodeURIComponent(
+    `Abonnement NutriRum PRO — Demande de coordonnées (Edahabia / CIB / CCP) — ${selectedLabel}`
   )}&body=${encodeURIComponent(
-    `Bonjour,\n\nVeuillez trouver en pièce jointe le reçu de versement CCP ou BaridiMob pour l'activation de mon abonnement NutriRum PRO.\n\nEmail d'inscription : ${email}\nFormule choisie : ${selectedLabel}\n\nMerci.`
+    `Bonjour,\n\nJe souhaite souscrire à NutriRum PRO.\n\nEmail d'inscription : ${email}\nFormule choisie : ${selectedLabel}\n\nMerci de m'envoyer les coordonnées bancaires, CCP ou Edahabia pour effectuer le paiement et activer mon compte.`
   )}`;
 
   const paypalMailHref = `mailto:${ACTIVATION_EMAIL}?subject=${encodeURIComponent(
@@ -367,92 +406,65 @@ export function ActivationModal({
               ))}
             </ul>
 
-            {isAlgeria ? (
-              /* Algérie (IP DZ) : reçu CCP ou BaridiMob par email */
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onSubmitRequest(email, selectedLabel, false);
-                }}
-                className="mt-4 space-y-3"
-              >
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-950">
-                  {c.receiptNote}
-                </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSubmitRequest(email, selectedLabel, false);
+              }}
+              className="mt-4 space-y-3"
+            >
+              {isAlgeria ? (
+                <>
+                  {/* Algérie (IP DZ) : Logos Edahabia / CIB / CCP sans redirection + demande coordonnées par email */}
+                  <AlgeriaPaymentBadges label={c.dzAccepted} />
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-[11px] leading-relaxed text-amber-950">
+                    <div className="font-extrabold">{c.dzContactMsg}</div>
+                    <p className="mt-1">{c.dzContactHint}</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Hors Algérie (IP != DZ) : Logo PayPal + Cartes sans redirection + demande lien par email */}
+                  <PayPalBadges label={c.paypalAccepted} />
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-[11px] leading-relaxed text-amber-950">
+                    <div className="font-extrabold">{c.paypalContactMsg}</div>
+                    <p className="mt-1">{c.paypalContactHint}</p>
+                  </div>
+                </>
+              )}
 
-                <label className="block text-xs font-semibold text-slate-700">
-                  {c.emailLabel}
-                  <input
-                    required
-                    type="email"
-                    value={email}
-                    onChange={(e) => onEmailChange(e.target.value)}
-                    placeholder="ex: contact@votre-ferme.dz"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal focus:border-brand-600 focus:outline-none"
-                  />
-                </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                {c.emailLabel}
+                <input
+                  required
+                  type="email"
+                  value={email}
+                  onChange={(e) => onEmailChange(e.target.value)}
+                  placeholder={isAlgeria ? "ex: contact@votre-ferme.dz" : "ex: contact@domain.com"}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal focus:border-brand-600 focus:outline-none"
+                />
+              </label>
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <a
-                    href={receiptMailHref}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 py-2.5 text-center text-xs font-bold text-white shadow-sm hover:bg-brand-800"
-                  >
-                    <Mail className="h-4 w-4 shrink-0" />
-                    {c.sendEmailBtn}
-                  </a>
-                  <button
-                    type="submit"
-                    className="rounded-xl border border-brand-700 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-50"
-                  >
-                    {c.submitBtn}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              /* Hors Algérie (IP != DZ) : Logo PayPal + Cartes SANS redirection, demande de lien par email */
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onSubmitRequest(email, selectedLabel, false);
-                }}
-                className="mt-4 space-y-3"
-              >
-                <PayPalBadges label={c.paypalAccepted} />
-
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-[11px] leading-relaxed text-amber-950">
-                  <div className="font-extrabold">{c.paypalContactMsg}</div>
-                  <p className="mt-1">{c.paypalContactHint}</p>
-                </div>
-
-                <label className="block text-xs font-semibold text-slate-700">
-                  {c.emailLabel}
-                  <input
-                    required
-                    type="email"
-                    value={email}
-                    onChange={(e) => onEmailChange(e.target.value)}
-                    placeholder="ex: contact@domain.com"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal focus:border-brand-600 focus:outline-none"
-                  />
-                </label>
-
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <a
-                    href={paypalMailHref}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#003087] px-3 py-2.5 text-center text-xs font-bold text-white shadow-sm hover:bg-[#002366]"
-                  >
-                    <Mail className="h-4 w-4 shrink-0" />
-                    {c.paypalSendBtn}
-                  </a>
-                  <button
-                    type="submit"
-                    className="rounded-xl border border-brand-700 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-50"
-                  >
-                    {c.submitBtn}
-                  </button>
-                </div>
-              </form>
-            )}
+              <div className="grid gap-2 sm:grid-cols-2">
+                <a
+                  href={isAlgeria ? dzMailHref : paypalMailHref}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-center text-xs font-bold text-white shadow-sm ${
+                    isAlgeria
+                      ? "bg-brand-700 hover:bg-brand-800"
+                      : "bg-[#003087] hover:bg-[#002366]"
+                  }`}
+                >
+                  <Mail className="h-4 w-4 shrink-0" />
+                  {isAlgeria ? c.dzSendBtn : c.paypalSendBtn}
+                </a>
+                <button
+                  type="submit"
+                  className="rounded-xl border border-brand-700 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-50"
+                >
+                  {c.submitBtn}
+                </button>
+              </div>
+            </form>
           </>
         )}
 

@@ -1412,7 +1412,7 @@ export function RationWorkspace() {
                 </div>
                 <div className="mt-1 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">
                   {effectiveStandard === "FEDNA"
-                    ? `FND ${formatNum(evaluation.ndfPctDm, 1)}% · FAD ${formatNum(evaluation.adfPctDm, 1)}%`
+                    ? `NDF ${formatNum(evaluation.ndfPctDm, 1)}% · ADF ${formatNum(evaluation.adfPctDm, 1)}%`
                     : `CB ${formatNum(evaluation.cbPctDm, 1)}% · Am ${formatNum(evaluation.starchPctDm, 1)}%`}
                 </div>
                 <div className="mt-1 text-[11px] text-slate-500">

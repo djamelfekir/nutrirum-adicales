@@ -259,8 +259,8 @@ export function AdminNutrientsPanel({
                     <th className="bg-amber-50 px-2 py-2.5 text-right font-bold text-amber-900">PDIA g</th>
                   </>
                 )}
-                <th className="px-2 py-2.5 text-right font-bold">NDF/FND</th>
-                <th className="px-2 py-2.5 text-right font-bold">ADF/FAD</th>
+                <th className="px-2 py-2.5 text-right font-bold">NDF</th>
+                <th className="px-2 py-2.5 text-right font-bold">ADF</th>
                 <th className="px-2 py-2.5 text-right font-bold">Amid.%</th>
                 <th className="px-2 py-2.5 text-right font-bold">Ca g</th>
                 <th className="px-2 py-2.5 text-right font-bold">P g</th>
@@ -415,8 +415,8 @@ export function AdminNutrientsPanel({
                   Fibres, Amidon & Minéraux (communs INRA / FEDNA)
                 </div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  <NumField label="NDF / FND (%)" step="0.1" value={editing.ndfPct} onChange={(v) => updateNum("ndfPct", v)} />
-                  <NumField label="ADF / FAD (%)" step="0.1" value={editing.adfPct} onChange={(v) => updateNum("adfPct", v)} />
+                  <NumField label="NDF (%)" step="0.1" value={editing.ndfPct} onChange={(v) => updateNum("ndfPct", v)} />
+                  <NumField label="ADF (%)" step="0.1" value={editing.adfPct} onChange={(v) => updateNum("adfPct", v)} />
                   <NumField label="Amidon (%)" step="0.1" value={editing.starchPct} onChange={(v) => updateNum("starchPct", v)} />
                   <NumField label="Ca (g/kg MS)" step="0.1" value={editing.caG} onChange={(v) => updateNum("caG", v)} />
                   <NumField label="P (g/kg MS)" step="0.1" value={editing.pG} onChange={(v) => updateNum("pG", v)} />

@@ -268,11 +268,11 @@ export function RationReportView({
             <div className="grid grid-cols-2 gap-y-1.5 tabular-nums">
               <span>{t.kpiForages}</span>
               <span className="text-end font-semibold">{evaluation.foragePctDm}% MS</span>
-              <span>{requirements.standard === "FEDNA" ? "FND (min " + requirements.minNdfPctDm + "%)" : "CB (min " + requirements.minCbPctDm + "%)"}</span>
+              <span>{requirements.standard === "FEDNA" ? "NDF (min " + requirements.minNdfPctDm + "%)" : "CB (min " + requirements.minCbPctDm + "%)"}</span>
               <span className="text-end font-semibold">
                 {requirements.standard === "FEDNA" ? evaluation.ndfPctDm : evaluation.cbPctDm}% MS
               </span>
-              <span>{requirements.standard === "FEDNA" ? "FAD (min " + requirements.minAdfPctDm + "%)" : "NDF (min " + requirements.minNdfPctDm + "%)"}</span>
+              <span>{requirements.standard === "FEDNA" ? "ADF (min " + requirements.minAdfPctDm + "%)" : "NDF (min " + requirements.minNdfPctDm + "%)"}</span>
               <span className="text-end font-semibold">
                 {requirements.standard === "FEDNA" ? evaluation.adfPctDm : evaluation.ndfPctDm}% MS
               </span>

@@ -607,14 +607,14 @@ export function evaluateRationLocal(
     alerts.push({
       level: "critical",
       code: "LOW_ADF",
-      message: `FAD (ADF) bas selon FEDNA (${adfPct.toFixed(1)}% MS < ${reqs.minAdfPctDm}%).`,
+      message: `ADF bas selon FEDNA (${adfPct.toFixed(1)}% MS < ${reqs.minAdfPctDm}%).`,
     });
   }
   if (totalDm > 0 && ndfPct < reqs.minNdfPctDm) {
     alerts.push({
       level: "warning",
       code: "LOW_NDF",
-      message: `${reqs.standard === "FEDNA" ? "FND" : "NDF"} bas (${ndfPct.toFixed(1)}% MS < ${reqs.minNdfPctDm}%).`,
+      message: `NDF bas (${ndfPct.toFixed(1)}% MS < ${reqs.minNdfPctDm}%).`,
     });
   }
   if (pdiGap !== null && Math.abs(pdiGap) > reqs.maxPdiGapGPerUf) {

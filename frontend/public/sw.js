@@ -1,5 +1,5 @@
-const CACHE_NAME = "nutrirum-dz-v7";
-const APP_SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
+const CACHE_NAME = "nutrirum-dz-v9";
+const APP_SHELL = ["/", "/ration", "/login", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

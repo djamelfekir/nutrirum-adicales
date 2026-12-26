@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ArrowLeftRight,
   BookmarkPlus,
@@ -278,6 +279,15 @@ export function RationWorkspace() {
 
   useEffect(() => {
     try {
+      const sharedLocale = localStorage.getItem("nutrirum_locale");
+      if (
+        sharedLocale === "fr" ||
+        sharedLocale === "ar" ||
+        sharedLocale === "es" ||
+        sharedLocale === "en"
+      ) {
+        setLocale(sharedLocale);
+      }
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -286,10 +296,11 @@ export function RationWorkspace() {
         }
         if (parsed.profile) setProfile(parsed.profile);
         if (
-          parsed.locale === "fr" ||
-          parsed.locale === "ar" ||
-          parsed.locale === "es" ||
-          parsed.locale === "en"
+          !sharedLocale &&
+          (parsed.locale === "fr" ||
+            parsed.locale === "ar" ||
+            parsed.locale === "es" ||
+            parsed.locale === "en")
         ) {
           setLocale(parsed.locale);
         }
@@ -329,6 +340,11 @@ export function RationWorkspace() {
   useEffect(() => {
     document.documentElement.dir = LOCALE_META[locale].dir;
     document.documentElement.lang = locale;
+    try {
+      localStorage.setItem("nutrirum_locale", locale);
+    } catch {
+      // ignore
+    }
   }, [locale]);
 
   useEffect(() => {
@@ -768,11 +784,13 @@ export function RationWorkspace() {
           {/* Ligne 1 mobile / Gauche desktop */}
           <div className="flex items-center justify-between gap-2 lg:justify-start lg:gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <img
-                src="/images/adicales-logo.png"
-                alt="Sarl Adicales Algerie"
-                className="h-8 w-auto shrink-0 object-contain sm:h-9"
-              />
+              <Link href="/" title="Accueil NutriRum by ADICALES" className="shrink-0">
+                <img
+                  src="/images/adicales-logo.png"
+                  alt="Sarl Adicales Algerie"
+                  className="h-8 w-auto shrink-0 object-contain sm:h-9"
+                />
+              </Link>
               <div className="hidden h-7 w-px bg-slate-200 sm:block" />
               <div className="min-w-0">
                 <h1 className="truncate text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">

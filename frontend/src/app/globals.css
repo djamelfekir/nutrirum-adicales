@@ -2,10 +2,74 @@
 @tailwind components;
 @tailwind utilities;
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background-color: #f8fafc;
   color: #0f172a;
   font-feature-settings: "tnum";
+}
+
+/* ============================================================
+   Animations page d'accueil vitrine (Marquee + Carousel)
+   ============================================================ */
+@keyframes nutrirum-marquee-ltr {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes nutrirum-marquee-rtl {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(50%);
+  }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: nutrirum-marquee-ltr 34s linear infinite;
+}
+
+[dir="rtl"] .marquee-track {
+  animation-name: nutrirum-marquee-rtl;
+}
+
+.marquee-container:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+/* Animation cinématique douce (Ken Burns) pour le visuel Hero */
+@keyframes nutrirum-ken-burns {
+  0% {
+    transform: scale(1) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(-1.5%, -1%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0%, 0%, 0);
+  }
+}
+
+.hero-ken-burns {
+  animation: nutrirum-ken-burns 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track,
+  .hero-ken-burns {
+    animation: none;
+  }
 }
 
 /* Optimisation de l'export PDF direct depuis le navigateur (mobile / desktop) */

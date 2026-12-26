@@ -33,9 +33,9 @@ router = APIRouter(prefix="/payments", tags=["Payments (CCP/BaridiMob & PayPal)"
 
 # Tarifs officiels serveur (source unique de vérité)
 SERVER_PLANS: dict[str, dict[str, int]] = {
-    "3m": {"duration_days": 90, "DZD": 2000, "EUR": 10},
-    "6m": {"duration_days": 180, "DZD": 3500, "EUR": 25},
-    "12m": {"duration_days": 365, "DZD": 6000, "EUR": 40},
+    "3m": {"duration_days": 90, "DZD": 8000, "EUR": 50},
+    "6m": {"duration_days": 180, "DZD": 15000, "EUR": 90},
+    "12m": {"duration_days": 365, "DZD": 25000, "EUR": 150},
 }
 
 PlanId = Literal["3m", "6m", "12m"]

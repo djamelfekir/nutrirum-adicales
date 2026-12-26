@@ -12,9 +12,9 @@ import {
 
 // Tarifs PRO officiels (utilisés en repli si le backend est momentanément inaccessible)
 export const PRO_PLANS = [
-  { id: "3m", durationDays: 90, priceDzd: 2000, priceEur: 10 },
-  { id: "6m", durationDays: 180, priceDzd: 3500, priceEur: 25 },
-  { id: "12m", durationDays: 365, priceDzd: 6000, priceEur: 40 },
+  { id: "3m", durationDays: 90, priceDzd: 8000, priceEur: 50 },
+  { id: "6m", durationDays: 180, priceDzd: 15000, priceEur: 90 },
+  { id: "12m", durationDays: 365, priceDzd: 25000, priceEur: 150 },
 ] as const;
 
 export type ProPlanId = PaymentPlanId;

@@ -771,36 +771,10 @@ export function RationWorkspace() {
       effectiveQuantities,
       constraints
     );
-    const mergedQty = { ...effectiveQuantities, ...optimized };
     setQuantities((prev) => ({ ...prev, ...optimized }));
     flash(
       `Ration recalculée selon les normes ${effectiveStandard} au moindre coût (${currency}).`
     );
-    // Sauvegarde automatique de l'optimisation côté serveur (historique + vue Super Admin)
-    if (IS_PROD_MODE && authToken) {
-      const optEval = evaluateRationLocal(
-        effectiveProfile,
-        requirements,
-        visibleIngredients,
-        mergedQty
-      );
-      persistSnapshotToCloud(
-        `${rationName.trim() || "Ration"} (Optimisée)`,
-        "optimize",
-        mergedQty,
-        optEval
-      ).then((saved) => {
-        if (saved && isDev) {
-          setClients((prev) =>
-            prev.map((c) =>
-              c.id === saved.tenant_id
-                ? { ...c, savedRationsCount: (c.savedRationsCount ?? 0) + 1 }
-                : c
-            )
-          );
-        }
-      });
-    }
   };
 
   const handleBulkPriceChange = (id: string, inputVal: string) => {
@@ -1098,10 +1072,23 @@ export function RationWorkspace() {
   };
 
   const handleSaveToHistory = (name: string) => {
+    const cleanName = name.trim();
+    if (!cleanName) {
+      flash(
+        locale === "ar"
+          ? "يرجى إدخال اسم للعليقة قبل الحفظ."
+          : locale === "es"
+            ? "Por favor, introduzca un nombre para la ración antes de guardar."
+            : locale === "en"
+              ? "Please enter a name for the ration before saving."
+              : "Veuillez saisir un nom pour la formule avant d'enregistrer."
+      );
+      return;
+    }
     const tempId = `hist-${Date.now()}`;
     const snap: SavedRationSnapshot = {
       id: tempId,
-      name,
+      name: cleanName,
       farmName: profile.farmName,
       standard: effectiveStandard,
       mode: mode === "optimize" ? "optimize" : "manual",
@@ -1118,7 +1105,7 @@ export function RationWorkspace() {
     };
     setHistory((prev) => [snap, ...prev].slice(0, 50));
     if (IS_PROD_MODE && authToken) {
-      persistSnapshotToCloud(name, mode === "optimize" ? "optimize" : "manual", effectiveQuantities, evaluation).then(
+      persistSnapshotToCloud(cleanName, mode === "optimize" ? "optimize" : "manual", effectiveQuantities, evaluation).then(
         (saved) => {
           if (saved) {
             setHistory((prev) =>
@@ -1641,9 +1628,19 @@ export function RationWorkspace() {
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      const label =
-                        quickSaveName.trim() ||
-                        `${rationName} (${new Date().toLocaleDateString("fr-DZ")})`;
+                      const label = quickSaveName.trim();
+                      if (!label) {
+                        flash(
+                          locale === "ar"
+                            ? "يرجى إدخال اسم للعليقة قبل الحفظ."
+                            : locale === "es"
+                              ? "Por favor, introduzca un nombre para la ración antes de guardar."
+                              : locale === "en"
+                                ? "Please enter a name for the ration before saving."
+                                : "Veuillez saisir un nom pour la formule avant d'enregistrer."
+                        );
+                        return;
+                      }
                       handleSaveToHistory(label);
                       setQuickSaveName("");
                     }}

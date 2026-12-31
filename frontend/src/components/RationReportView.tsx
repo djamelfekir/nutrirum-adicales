@@ -1,7 +1,7 @@
 "use client";
 
 import { MessageCircle, Printer } from "lucide-react";
-import { formatDA, formatNum, unitDA, unitKg, unitL } from "@/lib/format";
+import { formatDA, formatNum, getDisplayCurrency, unitDA, unitKg, unitL } from "@/lib/format";
 import { evaluateBacaCoverage, getBacaNorm } from "@/lib/inra-local";
 import { AnimalProfile, NutritionalRequirements, RationEvaluation } from "@/lib/types";
 import { AlertBanner } from "./AlertBanner";
@@ -306,7 +306,7 @@ export function RationReportView({
 
         <footer className="mt-6 flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
           <span>
-            © NutriRum by ADICALES — Sarl Adicales Algerie · www.adicales.com ({t.reportCurrencyNote})
+            © NutriRum by ADICALES — Sarl Adicales Algerie · www.adicales.com ({t.reportCurrencyNote.replace(/DZD/g, getDisplayCurrency()).replace(/دج/g, unitDA(locale))})
             {generatedByEmail ? ` · Émis pour : ${generatedByEmail}` : ""}
           </span>
           <span>{requirements.standard} — {t.reportHumidityNote}</span>

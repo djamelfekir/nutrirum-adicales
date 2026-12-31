@@ -31,7 +31,7 @@ export function CoverageGauge({
     if (pct > 100.1) {
       color = "bg-red-600";
       textColor = "text-red-700";
-    } else if (pct > 92) {
+    } else if (pct > 98) {
       color = "bg-amber-500";
       textColor = "text-amber-700";
     }

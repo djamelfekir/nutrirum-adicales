@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Download,
@@ -10,6 +11,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { IngredientCategory, IngredientItem } from "@/lib/types";
@@ -20,14 +22,67 @@ function formatBaca(val: number): string {
   return val > 0 ? `+${val}` : String(val);
 }
 
+interface ImportPreviewState {
+  fileName: string;
+  toUpdate: IngredientItem[];
+  toCreate: IngredientItem[];
+  skipped: number;
+}
+
+function parseCsvLine(line: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === sep) {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function parseCsvNum(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw === null) return fallback;
+  const cleaned = raw.trim().replace(/\s+/g, "").replace(",", ".");
+  if (!cleaned) return fallback;
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+const VALID_CATEGORIES = new Set<IngredientCategory>([
+  "forage",
+  "concentrate",
+  "byproduct",
+  "mineral_cmv",
+  "urea_additive",
+]);
+
 interface AdminNutrientsPanelProps {
   ingredients: IngredientItem[];
   onUpdateIngredient: (updated: IngredientItem) => void;
   onCreateIngredient?: (created: IngredientItem) => void;
   onDeleteIngredient?: (item: IngredientItem) => void;
+  onBulkImportIngredients?: (toUpdate: IngredientItem[], toCreate: IngredientItem[]) => void;
   onVerifyAll: () => void;
   locale?: Locale;
   readOnly?: boolean;
+  allowAddCustom?: boolean;
 }
 
 type StatusFilter = "all" | "pending" | "verified";
@@ -38,9 +93,11 @@ export function AdminNutrientsPanel({
   onUpdateIngredient,
   onCreateIngredient,
   onDeleteIngredient,
+  onBulkImportIngredients,
   onVerifyAll,
   locale = "fr",
   readOnly = false,
+  allowAddCustom = false,
 }: AdminNutrientsPanelProps) {
   const t = TRANSLATIONS[locale];
   const [search, setSearch] = useState("");
@@ -49,6 +106,9 @@ export function AdminNutrientsPanel({
   const [editing, setEditing] = useState<IngredientItem | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [importPreview, setImportPreview] = useState<ImportPreviewState | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const openCreateModal = () => {
     const suffix = Date.now().toString().slice(-4);
@@ -132,18 +192,177 @@ export function AdminNutrientsPanel({
     URL.revokeObjectURL(url);
   };
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(ingredients, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "nutrirum_adicales_catalog.json";
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleCsvFileSelected = async (file: File) => {
+    setImportError(null);
+    try {
+      const rawText = (await file.text()).replace(/^\uFEFF/, "");
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      if (lines.length < 2) {
+        setImportError("Le fichier CSV est vide ou ne contient pas de lignes de données.");
+        return;
+      }
+      const headerLine = lines[0];
+      const semiCount = (headerLine.match(/;/g) || []).length;
+      const commaCount = (headerLine.match(/,/g) || []).length;
+      const tabCount = (headerLine.match(/\t/g) || []).length;
+      const sep = tabCount > semiCount && tabCount > commaCount ? "\t" : semiCount >= commaCount ? ";" : ",";
+
+      const headers = parseCsvLine(headerLine, sep).map((h) => h.toLowerCase().trim());
+      const colIdx = (...aliases: string[]): number =>
+        headers.findIndex((h) => aliases.includes(h));
+
+      const iCode = colIdx("code");
+      const iName = colIdx("name", "nom");
+      if (iCode < 0 || iName < 0) {
+        setImportError(
+          "Colonnes obligatoires introuvables : « code » et « name » (exportez d'abord le modèle via Export CSV (Excel))."
+        );
+        return;
+      }
+
+      const iCat = colIdx("category", "categorie", "catégorie");
+      const iDm = colIdx("dm_pct", "ms_pct", "ms%", "ms");
+      const iUfl = colIdx("inra_ufl", "ufl");
+      const iUfv = colIdx("inra_ufv", "ufv");
+      const iPdin = colIdx("inra_pdin_g", "pdin_g", "pdin");
+      const iPdie = colIdx("inra_pdie_g", "pdie_g", "pdie");
+      const iUel = colIdx("inra_uel", "uel");
+      const iUeb = colIdx("inra_ueb", "ueb");
+      const iUem = colIdx("inra_uem", "uem");
+      const iCb = colIdx("cb_pct", "crude_fiber_pct", "cb%", "cb");
+      const iNdf = colIdx("ndf_fnd_pct", "ndf_pct", "ndf");
+      const iAdf = colIdx("adf_fad_pct", "adf_pct", "adf");
+      const iStarch = colIdx("starch_pct", "amidon_pct", "amidon");
+      const iEnl = colIdx("fedna_enl_mcal", "enl_mcal", "enl");
+      const iEm = colIdx("fedna_em_mcal", "em_mcal", "em");
+      const iPb = colIdx("fedna_pb_g", "pb_g", "pb");
+      const iPdia = colIdx("fedna_pdia_g", "pdia_g", "pdia");
+      const iCa = colIdx("ca_g", "ca");
+      const iP = colIdx("p_g", "p");
+      const iNa = colIdx("na_g", "na");
+      const iK = colIdx("k_g", "k");
+      const iCl = colIdx("cl_g", "cl");
+      const iS = colIdx("s_g", "s");
+      const iPrice = colIdx("price_dzd_kg", "price", "prix");
+      const iStatus = colIdx("verification_status", "statut");
+      const iNote = colIdx("source_note", "source", "note");
+
+      const existingByCode = new Map(ingredients.map((ing) => [ing.code.toUpperCase(), ing]));
+      const toUpdate: IngredientItem[] = [];
+      const toCreate: IngredientItem[] = [];
+      const seenInFile = new Set<string>();
+      let skipped = 0;
+
+      for (let r = 1; r < lines.length; r++) {
+        const cols = parseCsvLine(lines[r], sep);
+        const code = (cols[iCode] || "").trim().toUpperCase().replace(/\s+/g, "_");
+        const name = (cols[iName] || "").trim();
+        if (!code || !name || seenInFile.has(code)) {
+          skipped++;
+          continue;
+        }
+        seenInFile.add(code);
+
+        const existing = existingByCode.get(code);
+        const rawCat = iCat >= 0 ? (cols[iCat] || "").trim().toLowerCase() : "";
+        const category: IngredientCategory = VALID_CATEGORIES.has(rawCat as IngredientCategory)
+          ? (rawCat as IngredientCategory)
+          : existing?.category ?? "concentrate";
+
+        const rawStatus = iStatus >= 0 ? (cols[iStatus] || "").trim().toLowerCase() : "";
+        const verificationStatus: IngredientItem["verificationStatus"] =
+          rawStatus === "verified" || rawStatus === "vérifié" || rawStatus === "verifie"
+            ? "verified"
+            : rawStatus === "pending" || rawStatus === "à vérifier"
+              ? "pending"
+              : existing?.verificationStatus ?? "pending";
+
+        const dmVal = iDm >= 0 ? parseCsvNum(cols[iDm], existing?.dmPct ?? 88) : existing?.dmPct ?? 88;
+        if (dmVal <= 0 || dmVal > 100) {
+          skipped++;
+          continue;
+        }
+
+        const item: IngredientItem = {
+          ...(existing ?? {
+            id: `admin-csv-${Date.now()}-${r}`,
+            isGlobal: false,
+          }),
+          code,
+          name,
+          category,
+          dmPct: dmVal,
+          ufl: iUfl >= 0 ? parseCsvNum(cols[iUfl], existing?.ufl ?? 0) : existing?.ufl ?? 0,
+          ufv: iUfv >= 0 ? parseCsvNum(cols[iUfv], existing?.ufv ?? 0) : existing?.ufv ?? 0,
+          pdinG: iPdin >= 0 ? parseCsvNum(cols[iPdin], existing?.pdinG ?? 0) : existing?.pdinG ?? 0,
+          pdieG: iPdie >= 0 ? parseCsvNum(cols[iPdie], existing?.pdieG ?? 0) : existing?.pdieG ?? 0,
+          uel: iUel >= 0 ? parseCsvNum(cols[iUel], existing?.uel ?? 0) : existing?.uel ?? 0,
+          ueb: iUeb >= 0 ? parseCsvNum(cols[iUeb], existing?.ueb ?? 0) : existing?.ueb ?? 0,
+          uem: iUem >= 0 ? parseCsvNum(cols[iUem], existing?.uem ?? 0) : existing?.uem ?? 0,
+          crudeFiberPct: iCb >= 0 ? parseCsvNum(cols[iCb], existing?.crudeFiberPct ?? 0) : existing?.crudeFiberPct ?? 0,
+          ndfPct: iNdf >= 0 ? parseCsvNum(cols[iNdf], existing?.ndfPct ?? 0) : existing?.ndfPct ?? 0,
+          adfPct: iAdf >= 0 ? parseCsvNum(cols[iAdf], existing?.adfPct ?? 0) : existing?.adfPct ?? 0,
+          starchPct: iStarch >= 0 ? parseCsvNum(cols[iStarch], existing?.starchPct ?? 0) : existing?.starchPct ?? 0,
+          fednaEnlMcal: iEnl >= 0 ? parseCsvNum(cols[iEnl], existing?.fednaEnlMcal ?? 0) : existing?.fednaEnlMcal ?? 0,
+          fednaEmMcal: iEm >= 0 ? parseCsvNum(cols[iEm], existing?.fednaEmMcal ?? 0) : existing?.fednaEmMcal ?? 0,
+          fednaPbG: iPb >= 0 ? parseCsvNum(cols[iPb], existing?.fednaPbG ?? 0) : existing?.fednaPbG ?? 0,
+          fednaPdiaG: iPdia >= 0 ? parseCsvNum(cols[iPdia], existing?.fednaPdiaG ?? 0) : existing?.fednaPdiaG ?? 0,
+          caG: iCa >= 0 ? parseCsvNum(cols[iCa], existing?.caG ?? 0) : existing?.caG ?? 0,
+          pG: iP >= 0 ? parseCsvNum(cols[iP], existing?.pG ?? 0) : existing?.pG ?? 0,
+          naG: iNa >= 0 ? parseCsvNum(cols[iNa], existing?.naG ?? 0) : existing?.naG ?? 0,
+          kG: iK >= 0 ? parseCsvNum(cols[iK], existing?.kG ?? 0) : existing?.kG ?? 0,
+          clG: iCl >= 0 ? parseCsvNum(cols[iCl], existing?.clG ?? 0) : existing?.clG ?? 0,
+          sG: iS >= 0 ? parseCsvNum(cols[iS], existing?.sG ?? 0) : existing?.sG ?? 0,
+          priceDzdKg: iPrice >= 0 ? parseCsvNum(cols[iPrice], existing?.priceDzdKg ?? 0) : existing?.priceDzdKg ?? 0,
+          verificationStatus,
+          verifiedAt:
+            verificationStatus === "verified"
+              ? existing?.verifiedAt ?? new Date().toLocaleDateString("fr-DZ")
+              : existing?.verifiedAt,
+          sourceNote: iNote >= 0 ? (cols[iNote] || existing?.sourceNote || "") : existing?.sourceNote,
+          adminEdited: true,
+        };
+
+        if (existing) {
+          toUpdate.push(item);
+        } else {
+          toCreate.push(item);
+        }
+      }
+
+      if (toUpdate.length === 0 && toCreate.length === 0) {
+        setImportError("Aucune ligne valide trouvée dans ce fichier CSV.");
+        return;
+      }
+
+      setImportPreview({ fileName: file.name, toUpdate, toCreate, skipped });
+    } catch {
+      setImportError("Impossible de lire le fichier CSV. Vérifiez son format (UTF-8).");
+    }
   };
 
+  const confirmCsvImport = () => {
+    if (!importPreview) return;
+    if (onBulkImportIngredients) {
+      onBulkImportIngredients(importPreview.toUpdate, importPreview.toCreate);
+    } else {
+      for (const upd of importPreview.toUpdate) onUpdateIngredient(upd);
+      if (onCreateIngredient) {
+        for (const crt of importPreview.toCreate) onCreateIngredient(crt);
+      }
+    }
+    setImportPreview(null);
+  };
+
+  const canCreate = (!readOnly || allowAddCustom) && Boolean(onCreateIngredient);
+  const canShowActionCol = !readOnly || (allowAddCustom && Boolean(onDeleteIngredient));
+
   const handleSaveModal = (markVerified: boolean) => {
-    if (readOnly || !editing) return;
+    if (!editing) return;
+    if (readOnly && !(isCreating && allowAddCustom)) return;
     const cleanName = editing.name.trim();
     const cleanCode = editing.code.trim().toUpperCase().replace(/\s+/g, "_");
     if (!cleanName) {
@@ -166,12 +385,13 @@ export function AdminNutrientsPanel({
       ...editing,
       code: cleanCode,
       name: cleanName,
-      verificationStatus: markVerified ? "verified" : editing.verificationStatus,
-      verifiedAt: markVerified ? new Date().toLocaleDateString("fr-DZ") : editing.verifiedAt,
+      isTenantCustom: readOnly ? true : editing.isTenantCustom,
+      verificationStatus: !readOnly && markVerified ? "verified" : editing.verificationStatus,
+      verifiedAt: !readOnly && markVerified ? new Date().toLocaleDateString("fr-DZ") : editing.verifiedAt,
     };
     if (isCreating && onCreateIngredient) {
       onCreateIngredient(finalItem);
-    } else {
+    } else if (!readOnly) {
       onUpdateIngredient(finalItem);
     }
     setModalError(null);
@@ -222,9 +442,9 @@ export function AdminNutrientsPanel({
             </div>
           </div>
 
-          {!readOnly && (
+          {(canCreate || !readOnly) && (
             <div className="flex flex-wrap gap-2">
-              {onCreateIngredient && (
+              {canCreate && (
                 <button
                   type="button"
                   onClick={openCreateModal}
@@ -234,32 +454,54 @@ export function AdminNutrientsPanel({
                   Ajouter une matière première
                 </button>
               )}
-              <button
-                onClick={exportCsv}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {t.exportCsv}
-              </button>
-              <button
-                onClick={exportJson}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {t.exportJson}
-              </button>
-              <button
-                onClick={onVerifyAll}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-800"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {t.verifyAll}
-              </button>
+              {!readOnly && (
+                <>
+                  <button
+                    onClick={exportCsv}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {t.exportCsv}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-900 hover:bg-sky-100"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Importer CSV (Excel)
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) handleCsvFileSelected(f);
+                    }}
+                  />
+                  <button
+                    onClick={onVerifyAll}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-800"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {t.verifyAll}
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
 
         {/* Barre de progression de vérification (super admin uniquement) */}
+        {!readOnly && importError && (
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{importError}</span>
+          </div>
+        )}
         {!readOnly && (
           <div className="mt-4">
             <div className="mb-1 flex justify-between text-xs font-semibold">
@@ -357,7 +599,7 @@ export function AdminNutrientsPanel({
                 <th className="px-2 py-2.5 text-right font-bold">Ca g</th>
                 <th className="px-2 py-2.5 text-right font-bold">P g</th>
                 <th className="bg-sky-50 px-2 py-2.5 text-right font-bold text-sky-900">BACA</th>
-                {!readOnly && <th className="px-3 py-2.5 text-right font-bold">Action</th>}
+                {canShowActionCol && <th className="px-3 py-2.5 text-right font-bold">Action</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -369,6 +611,11 @@ export function AdminNutrientsPanel({
                       {ing.code.startsWith("ADIC_") && (
                         <span className="rounded bg-[#77bc1f]/15 px-1.5 py-0.5 text-[9px] font-extrabold text-brand-800">
                           ADICALES
+                        </span>
+                      )}
+                      {ing.isTenantCustom && (
+                        <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-800">
+                          Perso
                         </span>
                       )}
                     </div>
@@ -428,19 +675,36 @@ export function AdminNutrientsPanel({
                       </td>
                     );
                   })()}
-                  {!readOnly && (
+                  {canShowActionCol && (
                     <td className="px-3 py-2 text-right">
-                      <button
-                        onClick={() => {
-                          setModalError(null);
-                          setIsCreating(false);
-                          setEditing({ ...ing });
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 hover:border-brand-600 hover:text-brand-800"
-                      >
-                        <Edit3 className="h-3 w-3" />
-                        {t.btnEdit}
-                      </button>
+                      {!readOnly ? (
+                        <button
+                          onClick={() => {
+                            setModalError(null);
+                            setIsCreating(false);
+                            setEditing({ ...ing });
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 hover:border-brand-600 hover:text-brand-800"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                          {t.btnEdit}
+                        </button>
+                      ) : ing.isTenantCustom && onDeleteIngredient ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Supprimer votre matière première « ${ing.name} » ?`)) {
+                              onDeleteIngredient(ing);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700 hover:bg-red-100"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Suppr.
+                        </button>
+                      ) : (
+                        <span className="text-[10px] text-slate-300">—</span>
+                      )}
                     </td>
                   )}
                 </tr>
@@ -450,20 +714,119 @@ export function AdminNutrientsPanel({
         </div>
       </div>
 
-      {/* Modal de vérification / édition complète (super admin uniquement) */}
-      {!readOnly && editing && (
+      {/* Modale d'alerte & confirmation avant Import CSV (Excel) */}
+      {!readOnly && importPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+              <div className="flex items-start gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Confirmation d&apos;import CSV (Excel)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Fichier : <strong>{importPreview.fileName}</strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportPreview(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <div className="text-xs font-extrabold text-amber-900">
+                  {importPreview.toUpdate.length} matière(s) existante(s) à mettre à jour
+                </div>
+                {importPreview.toUpdate.length > 0 ? (
+                  <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px] text-amber-950">
+                    {importPreview.toUpdate.map((item) => (
+                      <li key={item.code} className="truncate">
+                        <span className="font-mono font-bold">{item.code}</span> — {item.name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-[11px] text-amber-700">Aucune matière existante concernée.</p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                <div className="text-xs font-extrabold text-emerald-900">
+                  {importPreview.toCreate.length} nouvelle(s) matière(s) à ajouter
+                </div>
+                {importPreview.toCreate.length > 0 ? (
+                  <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px] text-emerald-950">
+                    {importPreview.toCreate.map((item) => (
+                      <li key={item.code} className="truncate">
+                        <span className="font-mono font-bold">{item.code}</span> — {item.name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-[11px] text-emerald-700">Aucune nouvelle matière à créer.</p>
+                )}
+              </div>
+            </div>
+
+            {importPreview.skipped > 0 && (
+              <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-[11px] text-slate-600">
+                <strong>{importPreview.skipped}</strong> ligne(s) invalide(s) ou en doublon seront ignorée(s).
+              </p>
+            )}
+
+            <p className="mt-3 text-xs text-slate-600">
+              Attention : les valeurs nutritionnelles des matières premières existantes listées ci-dessus seront remplacées par celles du fichier CSV (et synchronisées sur le serveur pour tous les utilisateurs).
+            </p>
+
+            <div className="mt-5 flex justify-end gap-2 border-t border-slate-200 pt-4">
+              <button
+                type="button"
+                onClick={() => setImportPreview(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {t.btnCancel}
+              </button>
+              <button
+                type="button"
+                onClick={confirmCsvImport}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
+              >
+                <Upload className="h-4 w-4" />
+                Confirmer l&apos;importation
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de vérification / édition (super admin) ou création perso (utilisateur PRO) */}
+      {editing && (!readOnly || (isCreating && allowAddCustom)) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
           <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between border-b border-slate-200 pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">
                   {isCreating
-                    ? "Nouvelle matière première (globale)"
+                    ? readOnly
+                      ? "Ajouter une matière première personnelle"
+                      : "Nouvelle matière première (globale)"
                     : `Fiche nutritionnelle complète — ${editing.name}`}
                 </h3>
                 <p className="text-xs text-slate-500">
                   Toutes les valeurs nutritionnelles sont exprimées <strong>par kg de Matière Sèche (MS)</strong>.
-                  {isCreating && " Visible par tous les utilisateurs après enregistrement."}
+                  {isCreating &&
+                    (readOnly
+                      ? " Ajoutée à votre compte uniquement — la base globale n'est pas modifiée."
+                      : " Visible par tous les utilisateurs après enregistrement.")}
                 </p>
               </div>
               <button
@@ -654,17 +1017,23 @@ export function AdminNutrientsPanel({
                 </button>
                 <button
                   onClick={() => handleSaveModal(false)}
-                  className="rounded-lg border border-brand-600 px-4 py-2 text-xs font-bold text-brand-800 hover:bg-brand-50"
+                  className={`rounded-lg px-4 py-2 text-xs font-bold ${
+                    readOnly
+                      ? "bg-brand-700 text-white hover:bg-brand-800"
+                      : "border border-brand-600 text-brand-800 hover:bg-brand-50"
+                  }`}
                 >
                   {t.btnSave}
                 </button>
-                <button
-                  onClick={() => handleSaveModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {t.btnSaveVerify}
-                </button>
+                {!readOnly && (
+                  <button
+                    onClick={() => handleSaveModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-xs font-bold text-white hover:bg-brand-800"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {t.btnSaveVerify}
+                  </button>
+                )}
               </div>
             </div>
           </div>

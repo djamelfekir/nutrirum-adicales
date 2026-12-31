@@ -156,6 +156,7 @@ export interface IngredientItem {
   verifiedAt?: string;
   sourceNote?: string;
   adminEdited?: boolean;
+  isTenantCustom?: boolean;
 }
 
 export interface ConstraintSetting {

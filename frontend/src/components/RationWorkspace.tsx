@@ -7,6 +7,9 @@ import {
   BookmarkPlus,
   BookOpen,
   Calculator,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
   Copy,
   Edit3,
   FileText,
@@ -23,6 +26,7 @@ import {
   Sun,
   Trash2,
   Truck,
+  Users,
   Wheat,
   X,
 } from "lucide-react";
@@ -52,6 +56,7 @@ import {
   SPECIES_PRESET_VISIBLE_CODES,
   YOUNG_BULL_INRA_2018,
   calculateRequirementsLocal,
+  computeBacaMeq,
   evaluateBacaCoverage,
   evaluateRationLocal,
   getBacaNorm,
@@ -222,6 +227,7 @@ export function RationWorkspace() {
   const [authUser, setAuthUser] = useState<AuthMeResponse | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(IS_PROD_MODE);
   const [hydrated, setHydrated] = useState(false);
+  const [showDevClientsPanel, setShowDevClientsPanel] = useState(false);
   const lastCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
 
   // Modale Super Admin : consultation des formules et optimisations des abonnés
@@ -782,6 +788,27 @@ export function RationWorkspace() {
     }
   };
 
+  const getTabHref = (id: TabId): string => (id === "ration" ? "/ration" : `/ration?tab=${id}`);
+
+  const navigateTab = (id: TabId) => {
+    setTab(id);
+    if (typeof window !== "undefined") {
+      const nextUrl = getTabHref(id);
+      if (window.location.pathname + window.location.search !== nextUrl) {
+        window.history.replaceState(null, "", nextUrl);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = new URLSearchParams(window.location.search).get("tab");
+    const valid: TabId[] = ["ration", "animal", "ingredients", "field", "admin", "report"];
+    if (raw && valid.includes(raw as TabId)) {
+      setTab(raw as TabId);
+    }
+  }, []);
+
   const handleRunOptimize = () => {
     const optimized = optimizeRationHeuristicLocal(
       effectiveProfile,
@@ -791,8 +818,10 @@ export function RationWorkspace() {
       constraints
     );
     setQuantities((prev) => ({ ...prev, ...optimized }));
+    const optEval = evaluateRationLocal(effectiveProfile, requirements, visibleIngredients, optimized);
+    const ciPct = requirements.maxIntake > 0 ? (optEval.intakeEffective / requirements.maxIntake) * 100 : 0;
     flash(
-      `Ration recalculée selon les normes ${effectiveStandard} au moindre coût (${currency}).`
+      `Ration optimisée (${effectiveStandard} / ${currency}) — CI : ${optEval.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%).`
     );
   };
 
@@ -902,6 +931,13 @@ export function RationWorkspace() {
   });
 
   const handleCreateGlobalIngredient = async (created: IngredientItem) => {
+    // Utilisateur PRO : ajout personnel uniquement (ne modifie pas la base de données globale)
+    if (!isDev) {
+      const personal: IngredientItem = { ...created, isGlobal: false, isTenantCustom: true };
+      setIngredients((prev) => [personal, ...prev]);
+      flash(`« ${personal.name} » ajoutée à votre compte personnel.`);
+      return;
+    }
     setIngredients((prev) => [created, ...prev]);
     if (IS_PROD_MODE && authToken && isDev) {
       try {
@@ -920,6 +956,7 @@ export function RationWorkspace() {
   };
 
   const handleUpdateIngredient = (updated: IngredientItem) => {
+    if (!isDev) return; // Utilisateur PRO ne peut pas modifier la base de données
     const stamped: IngredientItem = { ...updated, adminEdited: true };
     setIngredients((prev) => prev.map((i) => (i.id === updated.id ? stamped : i)));
     if (IS_PROD_MODE && authToken && isDev) {
@@ -935,12 +972,64 @@ export function RationWorkspace() {
   };
 
   const handleDeleteGlobalIngredient = (item: IngredientItem) => {
+    if (!isDev && !item.isTenantCustom) return; // Utilisateur PRO ne peut supprimer que ses propres ajouts
     setIngredients((prev) => prev.filter((i) => i.code !== item.code));
     setVisibleCodes((prev) => prev.filter((c) => c !== item.code));
     if (IS_PROD_MODE && authToken && isDev && !item.isGlobal) {
       deleteGlobalCustomIngredientApi(authToken, item.code).catch(() => {});
     }
     flash(`« ${item.name} » supprimée.`);
+  };
+
+  const handleBulkImportIngredients = async (
+    toUpdate: IngredientItem[],
+    toCreate: IngredientItem[]
+  ) => {
+    if (!isDev) return;
+    setIngredients((prev) => {
+      const updMap = new Map(toUpdate.map((u) => [u.code.toUpperCase(), u]));
+      const next = prev.map((item) => {
+        const hit = updMap.get(item.code.toUpperCase());
+        if (!hit) return item;
+        return {
+          ...item,
+          ...hit,
+          id: item.id,
+          isGlobal: item.isGlobal,
+          adminEdited: true,
+        };
+      });
+      const existingCodes = new Set(next.map((i) => i.code.toUpperCase()));
+      const fresh = toCreate
+        .filter((c) => !existingCodes.has(c.code.toUpperCase()))
+        .map((c) => ({ ...c, isGlobal: false, adminEdited: true }));
+      return fresh.length > 0 ? [...fresh, ...next] : next;
+    });
+
+    if (IS_PROD_MODE && authToken) {
+      const allToSync = [...toUpdate, ...toCreate];
+      let syncErrors = 0;
+      for (const item of allToSync) {
+        try {
+          await updateGlobalCustomIngredientApi(
+            authToken,
+            item.code,
+            mapIngredientToApiPayload(item)
+          );
+        } catch {
+          syncErrors++;
+        }
+      }
+      if (syncErrors > 0) {
+        flash(
+          `Import CSV terminé : ${toUpdate.length} mise(s) à jour, ${toCreate.length} ajoutée(s) (${syncErrors} erreur(s) synchro serveur).`
+        );
+        return;
+      }
+    }
+    flash(
+      `Import CSV terminé : ${toUpdate.length} mise(s) à jour, ${toCreate.length} ajoutée(s).`
+    );
   };
 
   const handleVerifyAll = () => {
@@ -1422,9 +1511,15 @@ export function RationWorkspace() {
               const Icon = item.icon;
               const active = tab === item.id;
               return (
-                <button
+                <a
                   key={item.id}
-                  onClick={() => setTab(item.id)}
+                  href={getTabHref(item.id)}
+                  onClick={(e) => {
+                    if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                      e.preventDefault();
+                      navigateTab(item.id);
+                    }
+                  }}
                   className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                     active
                       ? "bg-white text-brand-800 shadow-sm dark:bg-slate-950 dark:text-[#9ee146]"
@@ -1433,7 +1528,7 @@ export function RationWorkspace() {
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
                   {item.label}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -1619,7 +1714,7 @@ export function RationWorkspace() {
         {/* ONGLET 1 : RATION */}
         {tab === "ration" && (
           <div className="grid gap-5 lg:grid-cols-12">
-            <section className="space-y-4 lg:col-span-8">
+            <section className={`space-y-4 ${mode === "optimize" ? "lg:col-span-12" : "lg:col-span-8"}`}>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
                 <div className="inline-flex rounded-xl bg-slate-100 p-1">
                   <button
@@ -1742,7 +1837,7 @@ export function RationWorkspace() {
                   <table className="w-full text-xs">
                     <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="px-3 py-2.5 text-start font-semibold">{t.colIngredient}</th>
+                        <th className="sticky start-0 z-10 bg-slate-50 px-3 py-2.5 text-start font-semibold">{t.colIngredient}</th>
                         <th className="hidden px-2 py-2.5 text-end font-semibold sm:table-cell">{t.colDmPct}</th>
                         <th className="px-2 py-2.5 text-end font-semibold">{t.colPriceKg}</th>
                         {mode === "manual" ? (
@@ -1758,6 +1853,33 @@ export function RationWorkspace() {
                             <th className="px-2 py-2.5 text-end font-semibold">{t.colMax}</th>
                             <th className="px-2 py-2.5 text-end font-semibold">{t.colResult}</th>
                             <th className="px-2 py-2.5 text-end font-semibold">%</th>
+                            {effectiveStandard === "INRA" ? (
+                              <>
+                                <th className="bg-emerald-50 px-2 py-2.5 text-end font-bold text-emerald-900">UFL</th>
+                                <th className="bg-emerald-50 px-2 py-2.5 text-end font-bold text-emerald-900">UFV</th>
+                                <th className="bg-emerald-50 px-2 py-2.5 text-end font-bold text-emerald-900">PDIN</th>
+                                <th className="bg-emerald-50 px-2 py-2.5 text-end font-bold text-emerald-900">PDIE</th>
+                                <th className="bg-emerald-50 px-2 py-2.5 text-end font-bold text-emerald-900">CB %</th>
+                                <th className="px-2 py-2.5 text-end font-bold">NDF</th>
+                                <th className="px-2 py-2.5 text-end font-bold">ADF</th>
+                                <th className="px-2 py-2.5 text-end font-bold">Amid.%</th>
+                                <th className="px-2 py-2.5 text-end font-bold">Ca g</th>
+                                <th className="px-2 py-2.5 text-end font-bold">P g</th>
+                                <th className="bg-sky-50 px-2 py-2.5 text-end font-bold text-sky-900">BACA</th>
+                              </>
+                            ) : (
+                              <>
+                                <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">UFL</th>
+                                <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">UFV</th>
+                                <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">PB</th>
+                                <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">PDIA</th>
+                                <th className="px-2 py-2.5 text-end font-bold">NDF</th>
+                                <th className="px-2 py-2.5 text-end font-bold">ADF</th>
+                                <th className="px-2 py-2.5 text-end font-bold">Amid.%</th>
+                                <th className="px-2 py-2.5 text-end font-bold">Ca g</th>
+                                <th className="px-2 py-2.5 text-end font-bold">P g</th>
+                              </>
+                            )}
                           </>
                         )}
                       </tr>
@@ -1775,7 +1897,7 @@ export function RationWorkspace() {
 
                         return (
                           <tr key={ing.id} className={qty > 0 ? "bg-emerald-50/30" : ""}>
-                            <td className="px-3 py-2">
+                            <td className="sticky start-0 z-10 bg-white px-3 py-2">
                               <div className="flex items-start justify-between gap-1.5">
                                 <div>
                                   <div className="font-semibold text-slate-900">
@@ -1871,6 +1993,44 @@ export function RationWorkspace() {
                                     ? `${formatNum((qty / evaluation.totalAsFedKg) * 100, 1, locale)}%`
                                     : ""}
                                 </td>
+                                {effectiveStandard === "INRA" ? (
+                                  <>
+                                    <td className="bg-emerald-50/40 px-2 py-2 text-end tabular-nums">{ing.ufl.toFixed(2)}</td>
+                                    <td className="bg-emerald-50/40 px-2 py-2 text-end tabular-nums">{ing.ufv.toFixed(2)}</td>
+                                    <td className="bg-emerald-50/40 px-2 py-2 text-end tabular-nums">{ing.pdinG}</td>
+                                    <td className="bg-emerald-50/40 px-2 py-2 text-end tabular-nums">{ing.pdieG}</td>
+                                    <td className="bg-emerald-50/40 px-2 py-2 text-end tabular-nums">{ing.crudeFiberPct}%</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.ndfPct}</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.adfPct}</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.starchPct}%</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.caG}</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.pG}</td>
+                                    {(() => {
+                                      const baca = computeBacaMeq(ing);
+                                      return (
+                                        <td
+                                          className={`bg-sky-50/40 px-2 py-2 text-end font-bold tabular-nums ${
+                                            baca > 0 ? "text-emerald-700" : baca < 0 ? "text-rose-700" : "text-slate-500"
+                                          }`}
+                                        >
+                                          {baca > 0 ? `+${baca}` : baca}
+                                        </td>
+                                      );
+                                    })()}
+                                  </>
+                                ) : (
+                                  <>
+                                    <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.ufl.toFixed(2)}</td>
+                                    <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.ufv.toFixed(2)}</td>
+                                    <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.fednaPbG}</td>
+                                    <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.fednaPdiaG}</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.ndfPct}</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.adfPct}</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.starchPct}%</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.caG}</td>
+                                    <td className="px-2 py-2 text-end tabular-nums">{ing.pG}</td>
+                                  </>
+                                )}
                               </>
                             )}
                           </tr>
@@ -1900,7 +2060,7 @@ export function RationWorkspace() {
               </div>
             </section>
 
-            <aside className="space-y-4 lg:col-span-4">
+            <aside className={mode === "optimize" ? "grid gap-4 lg:col-span-12 lg:grid-cols-2" : "space-y-4 lg:col-span-4"}>
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-bold text-slate-900">
@@ -1978,13 +2138,19 @@ export function RationWorkspace() {
                 }
               />
 
-              <button
-                onClick={() => setTab("report")}
+              <a
+                href={getTabHref("report")}
+                onClick={(e) => {
+                  if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    navigateTab("report");
+                  }
+                }}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-sm hover:bg-slate-800"
               >
                 <FileText className="h-4 w-4" />
                 {isFree ? t.btnPreviewPdfTest : t.btnGeneratePdf}
-              </button>
+              </a>
             </aside>
 
             {/* Graphiques coût & ratio fourrages/concentrés */}
@@ -3041,23 +3207,79 @@ export function RationWorkspace() {
         {tab === "admin" && (
           <div className="space-y-6">
             {isDev && (
-              <DevClientsPanel
-                clients={clients}
-                onActivateClient={handleActivateClient}
-                onAddDemoClient={handleAddDemoClient}
-                onViewClientRations={handleOpenClientRations}
-                onViewAllRations={handleOpenAllRations}
-                locale={locale}
-              />
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950 px-5 py-3.5 text-white shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#77bc1f] text-slate-950">
+                      <Users className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-extrabold">
+                        <span>Espace Développeur — Clients &amp; Activation</span>
+                        <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-[#9ee146]">
+                          {clients.length} comptes
+                        </span>
+                        {clients.filter((c) => c.activationRequested).length > 0 && (
+                          <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-slate-950">
+                            {clients.filter((c) => c.activationRequested).length} demande(s)
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Essai 7 jours, activations PRO, IP/GPS et suivi des formules clients.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleOpenAllRations}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#77bc1f] px-3 py-2 text-xs font-extrabold text-slate-950 hover:opacity-90"
+                    >
+                      <ClipboardList className="h-3.5 w-3.5" />
+                      Toutes les formules
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowDevClientsPanel((v) => !v)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-700"
+                    >
+                      {showDevClientsPanel ? (
+                        <>
+                          <ChevronUp className="h-4 w-4" />
+                          Masquer le tableau
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-4 w-4" />
+                          Afficher le tableau clients
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+                {showDevClientsPanel && (
+                  <DevClientsPanel
+                    clients={clients}
+                    onActivateClient={handleActivateClient}
+                    onAddDemoClient={handleAddDemoClient}
+                    onViewClientRations={handleOpenClientRations}
+                    onViewAllRations={handleOpenAllRations}
+                    locale={locale}
+                  />
+                )}
+              </div>
             )}
             <AdminNutrientsPanel
               ingredients={isFree && !isDev ? visibleIngredients : ingredients}
               onUpdateIngredient={handleUpdateIngredient}
-              onCreateIngredient={isDev ? handleCreateGlobalIngredient : undefined}
-              onDeleteIngredient={isDev ? handleDeleteGlobalIngredient : undefined}
+              onCreateIngredient={!isFree ? handleCreateGlobalIngredient : undefined}
+              onDeleteIngredient={!isFree ? handleDeleteGlobalIngredient : undefined}
+              onBulkImportIngredients={isDev ? handleBulkImportIngredients : undefined}
               onVerifyAll={handleVerifyAll}
               locale={locale}
               readOnly={!isDev}
+              allowAddCustom={!isFree}
             />
           </div>
         )}
@@ -3128,16 +3350,22 @@ export function RationWorkspace() {
           const Icon = item.icon;
           const active = tab === item.id;
           return (
-            <button
+            <a
               key={item.id}
-              onClick={() => setTab(item.id)}
+              href={getTabHref(item.id)}
+              onClick={(e) => {
+                if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  navigateTab(item.id);
+                }
+              }}
               className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold ${
                 active ? "text-brand-700" : "text-slate-500"
               }`}
             >
               <Icon className="h-4 w-4" />
               {item.shortLabel}
-            </button>
+            </a>
           );
         })}
       </nav>

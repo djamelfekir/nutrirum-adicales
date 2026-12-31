@@ -738,7 +738,7 @@ export function optimizeRationHeuristicLocal(
       : 0;
   }
 
-  const clamp = (ing: IngredientItem, val: number): number => {
+  const boundsOf = (ing: IngredientItem): { lo: number; hi: number } => {
     const c = constraints[ing.code];
     let lo = 0;
     let hi = ing.defaultMaxAsFedKg ?? (ing.category === "forage" ? 40 : ing.category === "mineral_cmv" ? 0.5 : 10);
@@ -749,14 +749,66 @@ export function optimizeRationHeuristicLocal(
       if (c.minValue !== "") lo = Math.max(lo, Number(c.minValue) / (ing.dmPct / 100));
       if (c.maxValue !== "") hi = Math.min(hi, Number(c.maxValue) / (ing.dmPct / 100));
     }
+    if (hi < lo) hi = lo;
+    return { lo, hi };
+  };
+
+  const clamp = (ing: IngredientItem, val: number): number => {
+    const { lo, hi } = boundsOf(ing);
     return Math.min(hi, Math.max(lo, val));
   };
 
-  for (const ing of active) qty[ing.code] = clamp(ing, qty[ing.code]);
+  const intakeCoeffAsFed = (ing: IngredientItem): number => {
+    const dmFrac = ing.dmPct / 100;
+    if (reqs.standard === "FEDNA") return dmFrac;
+    if (ing.category === "forage") {
+      const ue = reqs.intakeUnit === "UEL" ? ing.uel : reqs.intakeUnit === "UEB" ? ing.ueb : ing.uem;
+      return dmFrac * ue;
+    }
+    if (ing.category === "concentrate" || ing.category === "byproduct") return dmFrac * 0.45;
+    return 0;
+  };
+
+  const calcTotalIntake = (q: Record<string, number>): number => {
+    let sum = 0;
+    for (const ing of active) {
+      sum += Math.max(0, q[ing.code] ?? 0) * intakeCoeffAsFed(ing);
+    }
+    return sum;
+  };
+
+  const reduceToIntakeCap = (q: Record<string, number>, allowBelowMin: boolean): void => {
+    // Trie les ingrédients du plus encombrant au moins encombrant (par kg brut)
+    const bulky = [...active]
+      .filter((ing) => intakeCoeffAsFed(ing) > 0)
+      .sort((a, b) => intakeCoeffAsFed(b) - intakeCoeffAsFed(a));
+    for (let guard = 0; guard < 1200; guard++) {
+      const total = calcTotalIntake(q);
+      if (total <= reqs.maxIntake - 1e-4) break;
+      const excess = total - reqs.maxIntake;
+      let changed = false;
+      for (const ing of bulky) {
+        const minAllowed = allowBelowMin ? 0 : boundsOf(ing).lo;
+        const avail = (q[ing.code] ?? 0) - minAllowed;
+        if (avail <= 1e-4) continue;
+        const coeff = intakeCoeffAsFed(ing);
+        const drop = Math.min(avail, Math.max(0.01, excess / coeff));
+        q[ing.code] = Math.max(minAllowed, (q[ing.code] ?? 0) - drop);
+        changed = true;
+        break;
+      }
+      if (!changed) break;
+    }
+  };
 
   const objective = (q: Record<string, number>): number => {
     const ev = evaluateRationLocal(profile, reqs, ingredients, q);
     let penalty = 0;
+    // Plafond STRICT : la capacité d'ingestion ne doit JAMAIS dépasser 100 %
+    if (ev.intakeEffective > reqs.maxIntake) {
+      const excess = ev.intakeEffective - reqs.maxIntake;
+      penalty += 10_000_000 + excess * 1_000_000 + Math.pow(excess, 2) * 1_000_000;
+    }
     if (ev.energySupply < reqs.energyNeed) penalty += Math.pow(reqs.energyNeed - ev.energySupply, 2) * 8000;
     if (ev.proteinPrimarySupplyG < reqs.proteinPrimaryNeedG) {
       penalty += Math.pow((reqs.proteinPrimaryNeedG - ev.proteinPrimarySupplyG) / 100, 2) * 5000;
@@ -766,7 +818,6 @@ export function optimizeRationHeuristicLocal(
     }
     if (ev.caSupplyG < reqs.caNeedG) penalty += Math.pow((reqs.caNeedG - ev.caSupplyG) / 20, 2) * 1500;
     if (ev.pSupplyG < reqs.pNeedG) penalty += Math.pow((reqs.pNeedG - ev.pSupplyG) / 20, 2) * 1500;
-    if (ev.intakeEffective > reqs.maxIntake) penalty += Math.pow(ev.intakeEffective - reqs.maxIntake, 2) * 10000;
     if (ev.starchPctDm > reqs.maxStarchPctDm) penalty += Math.pow(ev.starchPctDm - reqs.maxStarchPctDm, 2) * 2000;
     if (reqs.standard === "INRA" && ev.cbPctDm < reqs.minCbPctDm) penalty += Math.pow(reqs.minCbPctDm - ev.cbPctDm, 2) * 2000;
     if (reqs.standard === "FEDNA" && ev.adfPctDm < reqs.minAdfPctDm) penalty += Math.pow(reqs.minAdfPctDm - ev.adfPctDm, 2) * 2000;
@@ -781,27 +832,100 @@ export function optimizeRationHeuristicLocal(
     return ev.costPerHeadDay + penalty;
   };
 
-  let bestScore = objective(qty);
-  const steps = [2.0, 1.0, 0.5, 0.25, 0.1, 0.05];
-  for (const baseStep of steps) {
-    for (let iter = 0; iter < 3; iter++) {
-      for (const ing of active) {
-        const s = ing.category === "mineral_cmv" || ing.category === "urea_additive" ? baseStep * 0.05 : baseStep;
-        for (const dir of [-1, 1]) {
-          const prev = qty[ing.code];
-          const next = clamp(ing, prev + dir * s);
-          if (Math.abs(next - prev) < 1e-4) continue;
-          qty[ing.code] = next;
-          const score = objective(qty);
-          if (score < bestScore) bestScore = score;
-          else qty[ing.code] = prev;
+  const runSearch = (seed: Record<string, number>): { q: Record<string, number>; score: number } => {
+    const q: Record<string, number> = { ...seed };
+    for (const ing of active) q[ing.code] = clamp(ing, q[ing.code] ?? 0);
+    // Ramène immédiatement sous 100 % d'encombrement avant de chercher l'optimum
+    reduceToIntakeCap(q, false);
+
+    let bestScore = objective(q);
+    const steps = [2.0, 1.0, 0.5, 0.25, 0.1, 0.05];
+    for (const baseStep of steps) {
+      for (let iter = 0; iter < 3; iter++) {
+        // 1) Descente de coordonnées (1 ingrédient)
+        for (const ing of active) {
+          const s = ing.category === "mineral_cmv" || ing.category === "urea_additive" ? baseStep * 0.05 : baseStep;
+          for (const dir of [-1, 1]) {
+            const prev = q[ing.code];
+            const next = clamp(ing, prev + dir * s);
+            if (Math.abs(next - prev) < 1e-4) continue;
+            q[ing.code] = next;
+            const score = objective(q);
+            if (score < bestScore) bestScore = score;
+            else q[ing.code] = prev;
+          }
+        }
+        // 2) Substitutions couplées (diminue un ingrédient, augmente un autre) pour rester <= 100 % UEL
+        if (baseStep >= 0.1) {
+          for (const a of active) {
+            if (a.category === "mineral_cmv" || a.category === "urea_additive") continue;
+            const prevA = q[a.code];
+            const nextA = clamp(a, prevA - baseStep);
+            if (Math.abs(nextA - prevA) < 1e-4) continue;
+            for (const b of active) {
+              if (a.code === b.code || b.category === "mineral_cmv" || b.category === "urea_additive") continue;
+              const prevB = q[b.code];
+              const nextB = clamp(b, prevB + baseStep);
+              if (Math.abs(nextB - prevB) < 1e-4) continue;
+              q[a.code] = nextA;
+              q[b.code] = nextB;
+              const score = objective(q);
+              if (score < bestScore) {
+                bestScore = score;
+                break;
+              }
+              q[a.code] = prevA;
+              q[b.code] = prevB;
+            }
+          }
         }
       }
     }
+    return { q, score: bestScore };
+  };
+
+  // Multi-départ : ration actuelle + départ équilibré moins encombrant
+  const seedCurrent: Record<string, number> = { ...qty };
+  const seedLean: Record<string, number> = {};
+  for (const ing of ingredients) seedLean[ing.code] = 0;
+  for (const ing of active) {
+    const { lo, hi } = boundsOf(ing);
+    seedLean[ing.code] = ing.category === "forage" ? lo : Math.min(hi, Math.max(lo, (lo + hi) * 0.35));
   }
 
-  for (const k of Object.keys(qty)) qty[k] = round(qty[k], 2);
-  return qty;
+  const cand1 = runSearch(seedCurrent);
+  const cand2 = runSearch(seedLean);
+  const best = cand2.score < cand1.score ? cand2.q : cand1.q;
+
+  for (const k of Object.keys(best)) best[k] = round(best[k], 2);
+
+  // Verrou final après arrondi : garantit strictement <= 100,0 % d'UEL / UEB / UEM / kg MS
+  const finalIntake = () => evaluateRationLocal(profile, reqs, ingredients, best).intakeEffective;
+  if (finalIntake() > reqs.maxIntake) {
+    const trim = (allowBelowMin: boolean) => {
+      const bulky = [...active]
+        .filter((ing) => intakeCoeffAsFed(ing) > 0)
+        .sort((a, b) => intakeCoeffAsFed(b) - intakeCoeffAsFed(a));
+      for (let guard = 0; guard < 2000 && finalIntake() > reqs.maxIntake; guard++) {
+        let trimmed = false;
+        for (const ing of bulky) {
+          const minAllowed = allowBelowMin ? 0 : boundsOf(ing).lo;
+          if ((best[ing.code] ?? 0) - minAllowed >= 0.01) {
+            best[ing.code] = round(Math.max(minAllowed, best[ing.code] - 0.01), 2);
+            trimmed = true;
+            break;
+          }
+        }
+        if (!trimmed) break;
+      }
+    };
+    trim(false);
+    if (finalIntake() > reqs.maxIntake) {
+      trim(true);
+    }
+  }
+
+  return best;
 }
 
 function round(v: number, digits: number): number {

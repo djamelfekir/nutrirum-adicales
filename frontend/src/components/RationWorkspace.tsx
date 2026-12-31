@@ -1503,22 +1503,11 @@ export function RationWorkspace() {
                   <span className="rounded bg-brand-50 px-1.5 py-0.5 text-brand-800 ring-1 ring-brand-200">
                     {effectiveStandard}
                   </span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 ring-1 ${
-                      isFree
-                        ? "bg-amber-50 text-amber-800 ring-amber-200"
-                        : isDev
-                          ? "bg-slate-900 text-[#9ee146] ring-slate-700"
-                          : "bg-emerald-50 text-emerald-800 ring-emerald-200"
-                    }`}
-                  >
-                    {isFree ? t.badgeFree : isDev ? t.badgeSuperAdmin : t.badgePro}
-                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Mode sombre + Déconnexion alignés à droite sur mobile */}
+            {/* Badge rôle + Mode sombre + Déconnexion alignés à droite sur mobile */}
             <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
               <button
                 onClick={() => setDarkMode((v) => !v)}
@@ -1528,6 +1517,17 @@ export function RationWorkspace() {
               >
                 {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
               </button>
+              <span
+                className={`whitespace-nowrap rounded px-1.5 py-1 text-[10px] font-bold ring-1 ${
+                  isFree
+                    ? "bg-amber-50 text-amber-800 ring-amber-200"
+                    : isDev
+                      ? "bg-slate-900 text-[#9ee146] ring-slate-700"
+                      : "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                }`}
+              >
+                {isFree ? t.badgeFree : isDev ? t.badgeSuperAdmin : t.badgePro}
+              </span>
               {IS_PROD_MODE && authUser ? (
                 <button
                   onClick={handleLogout}
@@ -1613,6 +1613,18 @@ export function RationWorkspace() {
                   ))}
                 </div>
               )}
+
+              <span
+                className={`hidden whitespace-nowrap rounded-lg px-2 py-1.5 text-[10px] font-bold ring-1 lg:inline-flex ${
+                  isFree
+                    ? "bg-amber-50 text-amber-800 ring-amber-200"
+                    : isDev
+                      ? "bg-slate-900 text-[#9ee146] ring-slate-700"
+                      : "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                }`}
+              >
+                {isFree ? t.badgeFree : isDev ? t.badgeSuperAdmin : t.badgePro}
+              </span>
 
               {IS_PROD_MODE && authUser ? (
                 <button

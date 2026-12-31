@@ -16,6 +16,7 @@ interface RationReportViewProps {
   isFreeTrial?: boolean;
   onRequestUpgrade?: () => void;
   locale?: Locale;
+  generatedByEmail?: string;
 }
 
 export function RationReportView({
@@ -27,6 +28,7 @@ export function RationReportView({
   isFreeTrial = false,
   onRequestUpgrade,
   locale = "fr",
+  generatedByEmail,
 }: RationReportViewProps) {
   const t = TRANSLATIONS[locale];
   const dateLocale =
@@ -303,7 +305,10 @@ export function RationReportView({
         </section>
 
         <footer className="mt-6 flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
-          <span>NutriRum by ADICALES — Sarl Adicales Algerie · www.adicales.com ({t.reportCurrencyNote})</span>
+          <span>
+            © NutriRum by ADICALES — Sarl Adicales Algerie · www.adicales.com ({t.reportCurrencyNote})
+            {generatedByEmail ? ` · Émis pour : ${generatedByEmail}` : ""}
+          </span>
           <span>{requirements.standard} — {t.reportHumidityNote}</span>
         </footer>
       </article>

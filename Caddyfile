@@ -1,11 +1,24 @@
 # Reverse proxy HTTPS automatique (Let's Encrypt) pour NutriRum by ADICALES
 
+(security_headers) {
+    header {
+        -Server
+        X-Frame-Options "DENY"
+        Content-Security-Policy "frame-ancestors 'none'"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Permissions-Policy "camera=(), microphone=(), payment=(), geolocation=(self)"
+    }
+}
+
 nutrirum.adicales.com {
     redir https://www.nutrirum.adicales.com{uri} permanent
 }
 
 www.nutrirum.adicales.com {
     encode gzip zstd
+    import security_headers
 
     # Force Android / navigateurs à toujours vérifier les mises à jour de la PWA
     @sw path /sw.js /manifest.json
@@ -16,5 +29,6 @@ www.nutrirum.adicales.com {
 
 api.nutrirum.adicales.com {
     encode gzip zstd
+    import security_headers
     reverse_proxy backend:8000
 }

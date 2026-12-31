@@ -107,6 +107,7 @@ import {
   adminListAllRationSnapshotsApi,
   adminListTenantRationSnapshotsApi,
   adminListTenantsApi,
+  computeOptimizeApi,
   createGlobalCustomIngredientApi,
   createRationSnapshotApi,
   deleteGlobalCustomIngredientApi,
@@ -809,7 +810,43 @@ export function RationWorkspace() {
     }
   }, []);
 
-  const handleRunOptimize = () => {
+  const handleRunOptimize = async () => {
+    if (IS_PROD_MODE && authToken) {
+      try {
+        const res = await computeOptimizeApi(authToken, {
+          profile: effectiveProfile as unknown as Record<string, unknown>,
+          standard: effectiveStandard,
+          ingredients: visibleIngredients as unknown as Array<Record<string, unknown>>,
+          quantities: effectiveQuantities,
+          constraints,
+        });
+        setQuantities((prev) => ({ ...prev, ...res.quantities }));
+        const ciPct =
+          requirements.maxIntake > 0
+            ? (res.evaluation.intakeEffective / requirements.maxIntake) * 100
+            : 0;
+        flash(
+          `Ration optimisée (${effectiveStandard} / ${currency}) — CI : ${res.evaluation.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%).`
+        );
+        return;
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        if (status === 401) {
+          handleLogout();
+          flash(
+            err instanceof Error
+              ? err.message
+              : "Votre session a été remplacée par une connexion sur un autre appareil."
+          );
+          return;
+        }
+        if (status === 429) {
+          flash(err instanceof Error ? err.message : "Trop de requêtes, patientez quelques secondes.");
+          return;
+        }
+        // Hors ligne / réseau instable sur le terrain -> repli local
+      }
+    }
     const optimized = optimizeRationHeuristicLocal(
       effectiveProfile,
       requirements,
@@ -3295,6 +3332,7 @@ export function RationWorkspace() {
             isFreeTrial={isFree}
             onRequestUpgrade={() => setShowUpgradeModal(true)}
             locale={locale}
+            generatedByEmail={authUser?.email}
           />
         )}
       </main>

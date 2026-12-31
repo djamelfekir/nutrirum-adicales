@@ -20,7 +20,12 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 
-def create_access_token(subject: str, tenant_id: str, role: str) -> str:
+def create_access_token(
+    subject: str,
+    tenant_id: str,
+    role: str,
+    session_id: str | None = None,
+) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     payload: Dict[str, Any] = {
         "sub": subject,
@@ -28,6 +33,8 @@ def create_access_token(subject: str, tenant_id: str, role: str) -> str:
         "role": role,
         "exp": expire,
     }
+    if session_id:
+        payload["sid"] = session_id
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 

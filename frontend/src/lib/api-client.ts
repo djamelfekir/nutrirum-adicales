@@ -352,3 +352,36 @@ export async function deleteGlobalCustomIngredientApi(token: string, code: strin
     throw new Error(typeof err.detail === "string" ? err.detail : "Erreur suppression");
   }
 }
+
+export async function computeOptimizeApi(
+  token: string,
+  payload: {
+    profile: Record<string, unknown>;
+    standard: "INRA" | "FEDNA";
+    ingredients: Array<Record<string, unknown>>;
+    quantities: Record<string, number>;
+    constraints: Record<string, { enabled: boolean; minValue: string; maxValue: string; unit: string }>;
+  }
+): Promise<{
+  requirements: Record<string, unknown>;
+  quantities: Record<string, number>;
+  evaluation: { intakeEffective: number; costPerHeadDay: number };
+}> {
+  const res = await fetch(`${API_URL}/compute/optimize`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: `Erreur serveur (${res.status})` }));
+    const e = new Error(typeof err.detail === "string" ? err.detail : "Erreur API") as Error & {
+      status?: number;
+    };
+    e.status = res.status;
+    throw e;
+  }
+  return res.json();
+}

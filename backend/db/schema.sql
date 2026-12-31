@@ -54,6 +54,7 @@ CREATE TABLE users (
     full_name       VARCHAR(150) NOT NULL,
     role            user_role NOT NULL DEFAULT 'nutritionist',
     is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    active_session_id VARCHAR(64),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

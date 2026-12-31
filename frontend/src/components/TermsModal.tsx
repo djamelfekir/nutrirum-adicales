@@ -51,7 +51,11 @@ const TERMS_CONTENT: Record<
         body: "NutriRum est un outil d'aide à la décision. Les valeurs nutritives tabulaires (INRA 2018 / FEDNA 2019) sont des références moyennes : la qualité réelle des fourrages et matières premières pouvant varier, des analyses de laboratoire et le conseil d'un nutritionniste ou vétérinaire demeurent recommandés avant toute distribution à grande échelle.",
       },
       {
-        heading: "7. Assistance technique et contact",
+        heading: "7. Propriété intellectuelle, anti-copie et anti-scraping",
+        body: "Le code source, les algorithmes de calcul et d'optimisation, les bases de données nutritionnelles consolidées, les formulations ADICALES, le design et les marques NutriRum / ADICALES sont la propriété exclusive de SARL ADICALES Algérie. Toute copie, clonage, aspiration automatisée (scraping), rétro-ingénierie, extraction massive de données ou partage/revente d'identifiants de compte est strictement interdite et expose son auteur à la suspension immédiate du compte et à des poursuites judiciaires.",
+      },
+      {
+        heading: "8. Assistance technique et contact",
         body: "Pour toute question technique, demande d'essai gratuit, facturation, réclamation ou demande de suppression de compte et de données, contactez notre équipe à : nutrirum@adicales.com — SARL ADICALES Algérie (www.adicales.com).",
       },
     ],
@@ -87,7 +91,11 @@ const TERMS_CONTENT: Record<
         body: "يُعد التطبيق أداة مساعدة على اتخاذ القرار. يُنصح بإجراء تحاليل مخبرية للأعلاف واستشارة مختص تغذية أو طبيب بيطري عند تطبيق العلائق ميدانياً.",
       },
       {
-        heading: "7. المساعدة التقنية والتواصل",
+        heading: "7. الملكية الفكرية ومنع النسخ والاستخراج الآلي",
+        body: "إن الشيفرة المصدرية وخوارزميات الحساب والتحسين وقواعد البيانات الغذائية وتركيبات ADICALES والتصميم والعلامات التجارية NutriRum / ADICALES هي ملك حصري لشركة SARL ADICALES Algérie. يُمنع منعاً باتاً أي نسخ أو استنساخ أو استخراج آلي للبيانات (scraping) أو هندسة عكسية أو مشاركة بيانات الحساب مع الغير.",
+      },
+      {
+        heading: "8. المساعدة التقنية والتواصل",
         body: "لأي استفسار أو طلب حذف الحساب والبيانات: nutrirum@adicales.com — www.adicales.com.",
       },
     ],
@@ -123,7 +131,11 @@ const TERMS_CONTENT: Record<
         body: "NutriRum es una herramienta de apoyo a la decisión. Se recomienda contrastar las tablas medias con análisis de laboratorio y asesoramiento nutricional o veterinario.",
       },
       {
-        heading: "7. Asistencia técnica y contacto",
+        heading: "7. Propiedad intelectual, anti-copia y anti-scraping",
+        body: "El código fuente, los algoritmos de cálculo y optimización, las bases de datos nutricionales, las formulaciones de ADICALES y las marcas NutriRum / ADICALES son propiedad exclusiva de SARL ADICALES Algérie. Queda estrictamente prohibida toda copia, clonación, extracción automatizada (scraping), ingeniería inversa o compartición de cuentas.",
+      },
+      {
+        heading: "8. Asistencia técnica y contacto",
         body: "Para soporte, facturación o solicitud de baja y eliminación de datos: nutrirum@adicales.com — www.adicales.com.",
       },
     ],
@@ -159,7 +171,11 @@ const TERMS_CONTENT: Record<
         body: "NutriRum is a decision-support tool. Lab feed analyses and veterinary/nutritionist supervision are recommended before implementing rations on farm.",
       },
       {
-        heading: "7. Support and contact",
+        heading: "7. Intellectual property, anti-copying, and anti-scraping",
+        body: "The source code, calculation and optimization algorithms, curated nutritional databases, ADICALES additive formulations, design, and NutriRum / ADICALES trademarks are the exclusive property of SARL ADICALES Algérie. Any copying, cloning, automated scraping, reverse engineering, bulk data extraction, or account credential sharing is strictly prohibited and may result in immediate account suspension and legal action.",
+      },
+      {
+        heading: "8. Support and contact",
         body: "For support, billing, or account/data deletion requests: nutrirum@adicales.com — www.adicales.com.",
       },
     ],

@@ -39,6 +39,17 @@ def get_current_user(
     user = db.get(User, user_id)
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utilisateur inactif")
+
+    # Session unique active (anti-partage de compte) : le super_admin garde le multi-appareils
+    if (
+        user.role != "super_admin"
+        and user.active_session_id
+        and payload.get("sid") != user.active_session_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Votre session a été remplacée par une connexion sur un autre appareil.",
+        )
     return user
 
 

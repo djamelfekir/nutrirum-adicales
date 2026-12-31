@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -70,6 +71,7 @@ def register(payload: RegisterIn, request: Request, db: Session = Depends(get_db
     db.add(tenant)
     db.flush()
 
+    session_id = secrets.token_hex(16)
     user = User(
         tenant_id=tenant.id,
         email=payload.email.lower(),
@@ -78,13 +80,14 @@ def register(payload: RegisterIn, request: Request, db: Session = Depends(get_db
         role="admin",
         last_login_at=now,
         last_login_ip=ip,
+        active_session_id=session_id,
     )
     db.add(user)
     db.flush()
     db.add(UserLoginEvent(tenant_id=tenant.id, user_id=user.id, ip_address=ip, logged_in_at=now))
     db.commit()
 
-    token = create_access_token(str(user.id), str(tenant.id), user.role)
+    token = create_access_token(str(user.id), str(tenant.id), user.role, session_id=session_id)
     return TokenOut(
         access_token=token,
         tenant_name=tenant.name,
@@ -104,11 +107,14 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     ip = _extract_client_ip(request)
     user.last_login_at = now
     user.last_login_ip = ip
+    session_id = secrets.token_hex(16) if user.role != "super_admin" else None
+    if session_id:
+        user.active_session_id = session_id
     db.add(UserLoginEvent(tenant_id=user.tenant_id, user_id=user.id, ip_address=ip, logged_in_at=now))
     db.commit()
 
     tenant = db.get(Tenant, user.tenant_id)
-    token = create_access_token(str(user.id), str(user.tenant_id), user.role)
+    token = create_access_token(str(user.id), str(user.tenant_id), user.role, session_id=session_id)
     return TokenOut(
         access_token=token,
         tenant_name=tenant.name if tenant else "",

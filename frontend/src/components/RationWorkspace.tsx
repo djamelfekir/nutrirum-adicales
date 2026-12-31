@@ -1483,10 +1483,10 @@ export function RationWorkspace() {
 
       {/* Header NutriRum by ADICALES (2 lignes propres sur mobile, 1 ligne sur desktop) */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-3 py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-4 lg:py-2.5">
+        <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-3 py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-5 lg:py-2.5">
           {/* Ligne 1 mobile / Gauche desktop */}
-          <div className="flex items-center justify-between gap-2 lg:justify-start lg:gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 lg:justify-start lg:gap-3">
+            <div className="flex shrink-0 items-center gap-2.5">
               <Link href="/" title="Accueil NutriRum by ADICALES" className="shrink-0">
                 <img
                   src="/images/adicales-logo.png"
@@ -1494,16 +1494,11 @@ export function RationWorkspace() {
                   className="h-8 w-auto shrink-0 object-contain sm:h-9"
                 />
               </Link>
-              <div className="hidden h-7 w-px bg-slate-200 sm:block" />
-              <div className="min-w-0">
-                <h1 className="truncate text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
+              <div className="hidden h-7 w-px shrink-0 bg-slate-200 sm:block" />
+              <div className="shrink-0">
+                <h1 className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 dark:text-white xl:text-base">
                   NutriRum <span className="text-brand-700 dark:text-[#9ee146]">by ADICALES</span>
                 </h1>
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold">
-                  <span className="rounded bg-brand-50 px-1.5 py-0.5 text-brand-800 ring-1 ring-brand-200">
-                    {effectiveStandard}
-                  </span>
-                </div>
               </div>
             </div>
 
@@ -3089,57 +3084,10 @@ export function RationWorkspace() {
           </div>
         )}
 
-        {/* ONGLET 3 : PRIX EN MASSE (DZD) */}
+        {/* ONGLET 3 : PRIX EN MASSE */}
         {tab === "ingredients" && (
           <div className="space-y-5">
-            {!isFree ? (
-              <form
-                onSubmit={handleCreateIngredient}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <h2 className="mb-3 text-sm font-bold text-slate-900">
-                  {t.addCustomTitle}
-                </h2>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-                  <input
-                    required placeholder={t.customNamePlaceholder} value={newIngName}
-                    onChange={(e) => setNewIngName(e.target.value)}
-                    className="col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                  <select
-                    value={newIngCat} onChange={(e) => setNewIngCat(e.target.value as IngredientCategory)}
-                    className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
-                  >
-                    <option value="forage">{translateCategory("forage", locale)}</option>
-                    <option value="concentrate">{translateCategory("concentrate", locale)}</option>
-                    <option value="byproduct">{translateCategory("byproduct", locale)}</option>
-                    <option value="mineral_cmv">{translateCategory("mineral_cmv", locale)}</option>
-                  </select>
-                  <input
-                    type="number" step="0.5" placeholder={t.colDmPct} value={newIngDm}
-                    onChange={(e) => setNewIngDm(e.target.value)}
-                    className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
-                  />
-                  <input
-                    type="number" step="0.01" placeholder="UFL" value={newIngUfl}
-                    onChange={(e) => setNewIngUfl(e.target.value)}
-                    className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
-                  />
-                  <input
-                    type="number" placeholder={t.colPriceKg} value={newIngPrice}
-                    onChange={(e) => setNewIngPrice(e.target.value)}
-                    className="rounded-lg border border-slate-300 px-2 py-2 text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center justify-center gap-1 rounded-lg bg-brand-700 px-3 py-2 text-xs font-bold text-white hover:bg-brand-800"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {t.btnAdd}
-                  </button>
-                </div>
-              </form>
-            ) : (
+            {isFree && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
                 <div className="flex items-center gap-2">
                   <Lock className="h-4 w-4 text-amber-600" />

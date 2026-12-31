@@ -641,7 +641,8 @@ export function evaluateRationLocal(
   };
 
   const alerts: AlertItem[] = [];
-  if (intake > reqs.maxIntake) {
+  const intakePct = reqs.maxIntake > 0 ? (intake / reqs.maxIntake) * 100 : 0;
+  if (intakePct > 100.1) {
     alerts.push({
       level: "critical",
       code: "CI_EXCEEDED",

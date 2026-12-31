@@ -341,7 +341,8 @@ def _evaluate(
     ) if total_dm > 0 else 0.0
 
     alerts: List[Dict[str, str]] = []
-    if intake > reqs["maxIntake"]:
+    intake_pct = (intake / reqs["maxIntake"] * 100.0) if reqs["maxIntake"] > 0 else 0.0
+    if intake_pct > 100.1:
         alerts.append({"level": "critical", "code": "CI_EXCEEDED", "message": f"Capacité d'ingestion dépassée ({intake:.2f} > {reqs['maxIntake']:.2f} {reqs['intakeUnit']})."})
     if total_dm > 0 and starch_pct > reqs["maxStarchPctDm"]:
         alerts.append({"level": "critical", "code": "ACIDOSIS_STARCH", "message": f"Risque d'acidose : amidon élevé ({starch_pct:.1f}% MS > {reqs['maxStarchPctDm']}%)."})

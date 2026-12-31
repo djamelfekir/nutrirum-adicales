@@ -342,6 +342,17 @@ export async function updateGlobalCustomIngredientApi(
   );
 }
 
+export async function bulkUpsertGlobalCustomIngredientsApi(
+  token: string,
+  items: Array<Omit<ApiGlobalCustomIngredient, "id" | "is_global">>
+): Promise<{ upserted: number }> {
+  return apiRequest<{ upserted: number }>(
+    "/ingredients/global-custom/bulk",
+    { method: "POST", body: JSON.stringify(items) },
+    token
+  );
+}
+
 export async function deleteGlobalCustomIngredientApi(token: string, code: string): Promise<void> {
   const res = await fetch(`${API_URL}/ingredients/global-custom/${encodeURIComponent(code)}`, {
     method: "DELETE",

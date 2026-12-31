@@ -107,6 +107,7 @@ import {
   adminListAllRationSnapshotsApi,
   adminListTenantRationSnapshotsApi,
   adminListTenantsApi,
+  bulkUpsertGlobalCustomIngredientsApi,
   computeOptimizeApi,
   createGlobalCustomIngredientApi,
   createRationSnapshotApi,
@@ -201,7 +202,7 @@ export function RationWorkspace() {
   const [currency, setCurrency] = useState<DisplayCurrency>("DZD");
   setDisplayCurrency(currency);
   const [tab, setTab] = useState<TabId>("ration");
-  const [mode, setMode] = useState<CalcMode>("manual");
+  const [mode, setMode] = useState<CalcMode>("optimize");
   const [standard, setStandard] = useState<NutritionStandard>("INRA");
   const [companyName, setCompanyName] = useState("");
   const [rationName, setRationName] = useState("Ration Laitière Standard 28L");
@@ -397,7 +398,10 @@ export function RationWorkspace() {
                 ...item,
                 id: existing.isGlobal ? existing.id : item.id,
                 isGlobal: existing.isGlobal,
-                priceDzdKg: existing.priceDzdKg ?? item.priceDzdKg,
+                priceDzdKg:
+                  existing.priceDzdKg > 0 && item.priceDzdKg === 0
+                    ? existing.priceDzdKg
+                    : item.priceDzdKg,
                 adminEdited: true,
               });
             }
@@ -1044,22 +1048,18 @@ export function RationWorkspace() {
     });
 
     if (IS_PROD_MODE && authToken) {
-      const allToSync = [...toUpdate, ...toCreate];
-      let syncErrors = 0;
-      for (const item of allToSync) {
-        try {
-          await updateGlobalCustomIngredientApi(
-            authToken,
-            item.code,
-            mapIngredientToApiPayload(item)
-          );
-        } catch {
-          syncErrors++;
-        }
-      }
-      if (syncErrors > 0) {
+      const allToSync = [...toUpdate, ...toCreate].map((item) => mapIngredientToApiPayload(item));
+      try {
+        const res = await bulkUpsertGlobalCustomIngredientsApi(authToken, allToSync);
         flash(
-          `Import CSV terminé : ${toUpdate.length} mise(s) à jour, ${toCreate.length} ajoutée(s) (${syncErrors} erreur(s) synchro serveur).`
+          `Import CSV enregistré sur le serveur (${res.upserted} matière(s)) : ${toUpdate.length} mise(s) à jour, ${toCreate.length} ajoutée(s).`
+        );
+        return;
+      } catch (err) {
+        flash(
+          err instanceof Error
+            ? `Import appliqué localement mais échec synchro serveur : ${err.message}`
+            : "Import appliqué localement mais échec synchro serveur."
         );
         return;
       }
@@ -1755,20 +1755,20 @@ export function RationWorkspace() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
                 <div className="inline-flex rounded-xl bg-slate-100 p-1">
                   <button
-                    onClick={() => setMode("manual")}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      mode === "manual" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600"
-                    }`}
-                  >
-                    {t.modeManual}
-                  </button>
-                  <button
                     onClick={() => setMode("optimize")}
                     className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                       mode === "optimize" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600"
                     }`}
                   >
                     {t.modeOptimize}
+                  </button>
+                  <button
+                    onClick={() => setMode("manual")}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      mode === "manual" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600"
+                    }`}
+                  >
+                    {t.modeManual}
                   </button>
                 </div>
 

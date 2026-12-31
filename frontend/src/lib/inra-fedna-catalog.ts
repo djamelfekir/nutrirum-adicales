@@ -134,7 +134,7 @@ function fRow(
     caG,
     pG,
     priceDzdKg,
-    verificationStatus: "pending",
+    verificationStatus: "verified",
     sourceNote,
     ...extra,
   };
@@ -218,9 +218,9 @@ export const CORE_INGREDIENTS: IngredientItem[] = [
     { eePct: 1.9, sugarsPct: 9.0, naG: 0.6, kG: 14.4, clG: 0.9, sG: 6.8 }
   ),
   fRow(
-    "UREE_ENC", "Urée alimentaire / encapsulée (46% N)", "urea_additive", 99, 0, 0, 1460, 0, 0,
-    0, 0, 0, 0, 0, 0, 2875, 0, 0, 0, 220,
-    "INRA 2018 CR7020 / FEDNA 2019 Urea (PB 2875, PDIN ~1460 g/kg MS). Max 50–100 g/j.",
+    "UREE_ENC", "Urée alimentaire / encapsulée (46% N)", "urea_additive", 99.1, 0.36, 0.34, 1233, 0, 0,
+    0, 0, 0, 0, 0.63, 0.97, 2444, 0, 0, 0, 220,
+    "INRA 2018 CR7020 / Urée encapsulée (MS 99,1%, UFL 0,36, UFV 0,34, PDIN 1233, PB 2444 g/kg MS). Max 50–120 g/j.",
     { defaultMaxAsFedKg: 0.12, eePct: 0, sugarsPct: 0, naG: 0, kG: 0, clG: 0, sG: 0 }
   ),
   fRow(
@@ -361,37 +361,37 @@ export const EXTENDED_CATALOG: IngredientItem[] = [
     "ADIC_MICOTEC", "MICOTEC", "urea_additive", 92.8, 0.02, 0.02, 0, 0, 0, 0, 0, 0, 0,
     0.02, 0.04, 0, 0, 29.7, 0, 0,
     "SARL ADICALES — Additif Composé 1 (Bentonite calcique 56,9%, Sépiolite 15%, Terre de diatomée 15%, Formiate de Ca 6,5%, Propionate de Ca 4,5%, Bêta-glucane 2%, Oxitec 0,1%). Estimé / 1 000 kg — à confirmer.",
-    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 0, sG: 0, defaultMaxAsFedKg: 0.1 }
+    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 0, sG: 0, defaultMaxAsFedKg: 0.1, verificationStatus: "pending" }
   ),
   fRow(
     "ADIC_RUMITOX", "RUMITOX", "urea_additive", 95.7, 0.22, 0.21, 47, 39, 0, 0.5, 1.5, 0.8, 0,
-    0.35, 0.55, 68, 12, 13.2, 2.1, 0,
+    0.35, 0.55, 68, 12, 13.2, 2.1, 420,
     "SARL ADICALES — Additif Composé 2 (NaCl 26,5%, Bentonite calcique 22%, Acide malique 15%, Levure 15%, Sépiolite 7%, Terre de diatomée 6%, Propionate Ca 2,55%, Formiate Ca 2,4%, Silice 2%, Bêta-glucane 1,5%, Oxitec 0,05%). BACA estimé +44 mEq/kg MS.",
-    { uel: 0, ueb: 0, uem: 0, naG: 104.45, kG: 2.70, clG: 161.01, sG: 0.45, defaultMaxAsFedKg: 0.15 }
+    { uel: 0, ueb: 0, uem: 0, naG: 104.45, kG: 2.70, clG: 161.01, sG: 0.45, defaultMaxAsFedKg: 0.15, verificationStatus: "pending" }
   ),
   fRow(
     "ADIC_SALMOTEC", "SALMOTEC", "urea_additive", 95.6, 0.08, 0.08, 600, 0, 0, 0, 0, 0, 0,
     0.13, 0.20, 950, 0, 0, 0, 0,
     "SARL ADICALES — Additif Composé 3 (Formiate d'ammonium 59%, Sépiolite 27,4%, Propionate d'ammonium 13,6%). Estimé / 1 000 kg — à confirmer.",
-    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 0, sG: 0, defaultMaxAsFedKg: 0.05 }
+    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 0, sG: 0, defaultMaxAsFedKg: 0.05, verificationStatus: "pending" }
   ),
   fRow(
     "ADIC_MICAVIAR", "MICAVIAR PLUS", "urea_additive", 94.5, 0.38, 0.36, 175, 0, 0, 0, 0, 0, 0,
     0.60, 0.95, 277, 0, 0, 0, 0,
     "SARL ADICALES — Additif Composé 4 (Bentonite calcique 35,4%, Esters AG mono/tributyrine 21,2%, Formiate NH₄ 17%, Sépiolite 10%, Terre de diatomée 10%, Propionate NH₄ 4,3%, Bêta-glucane 2%, Oxitec 0,1%). Estimé / 1 000 kg — à confirmer.",
-    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 0, sG: 0, defaultMaxAsFedKg: 0.1 }
+    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 0, sG: 0, defaultMaxAsFedKg: 0.1, verificationStatus: "pending" }
   ),
   fRow(
     "ADIC_CALCITEC", "CALCITEC", "urea_additive", 97.5, 0, 0, 10, 8, 0, 0, 0, 0, 0,
     0, 0, 15, 0, 270.1, 0, 0,
     "SARL ADICALES — CALCITEC (Ca 270,1 g/kg, BACA cible −294 mEq/kg MS). Cl estimé depuis BACA cible — à confirmer selon fiche technique fournisseur (Na/K/Cl/S).",
-    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 10.43, sG: 0, defaultMaxAsFedKg: 0.25 }
+    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 10.43, sG: 0, defaultMaxAsFedKg: 0.25, verificationStatus: "pending" }
   ),
   fRow(
     "ADIC_BETEC", "BETEC", "urea_additive", 98.7, 0.03, 0.03, 35, 0, 0, 0, 0, 0, 0,
     0.05, 0.08, 56, 0, 0, 0, 0,
     "SARL ADICALES — BETEC (BACA cible −620 mEq/kg MS). Cl estimé depuis BACA cible — à confirmer selon fiche technique fournisseur (Na/K/Cl/S).",
-    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 21.99, sG: 0, defaultMaxAsFedKg: 0.05 }
+    { uel: 0, ueb: 0, uem: 0, naG: 0, kG: 0, clG: 21.99, sG: 0, defaultMaxAsFedKg: 0.05, verificationStatus: "pending" }
   ),
 ];
 

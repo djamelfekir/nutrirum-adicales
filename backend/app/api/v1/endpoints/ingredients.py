@@ -349,6 +349,38 @@ def create_global_custom_ingredient(
     return _serialize_global_custom(row)
 
 
+@router.post("/global-custom/bulk")
+def bulk_upsert_global_custom_ingredients(
+    items: List[GlobalCustomIngredientIn],
+    admin: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Super Admin : importe / met à jour un catalogue complet en 1 seule transaction atomique."""
+    if not items:
+        return {"upserted": 0}
+    codes = [p.code.strip().upper().replace(" ", "_")[:50] for p in items if p.code.strip()]
+    existing_rows = {
+        r.code: r
+        for r in db.scalars(
+            select(GlobalCustomIngredient).where(GlobalCustomIngredient.code.in_(codes))
+        ).all()
+    }
+    count = 0
+    for payload in items:
+        normalized_code = payload.code.strip().upper().replace(" ", "_")[:50]
+        if not normalized_code:
+            continue
+        row = existing_rows.get(normalized_code)
+        if not row:
+            row = GlobalCustomIngredient(code=normalized_code, created_by=admin.id)
+            db.add(row)
+            existing_rows[normalized_code] = row
+        _apply_global_custom_fields(row, payload)
+        count += 1
+    db.commit()
+    return {"upserted": count}
+
+
 @router.put("/global-custom/{code}")
 def update_global_custom_ingredient(
     code: str,

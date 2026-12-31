@@ -1483,22 +1483,25 @@ export function RationWorkspace() {
 
       {/* Header NutriRum by ADICALES (2 lignes propres sur mobile, 1 ligne sur desktop) */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-3 py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-5 lg:py-2.5">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-3 py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-2 lg:px-4">
           {/* Ligne 1 mobile / Gauche desktop */}
-          <div className="flex shrink-0 items-center justify-between gap-2 lg:justify-start lg:gap-3">
-            <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 lg:justify-start lg:gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <Link href="/" title="Accueil NutriRum by ADICALES" className="shrink-0">
                 <img
                   src="/images/adicales-logo.png"
                   alt="Sarl Adicales Algerie"
-                  className="h-8 w-auto shrink-0 object-contain sm:h-9"
+                  className="h-7 w-auto shrink-0 object-contain sm:h-8"
                 />
               </Link>
               <div className="hidden h-7 w-px shrink-0 bg-slate-200 sm:block" />
-              <div className="shrink-0">
-                <h1 className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 dark:text-white xl:text-base">
-                  NutriRum <span className="text-brand-700 dark:text-[#9ee146]">by ADICALES</span>
+              <div className="shrink-0 leading-tight">
+                <h1 className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
+                  NutriRum
                 </h1>
+                <div className="whitespace-nowrap text-[10px] font-bold text-brand-700 dark:text-[#9ee146]">
+                  by ADICALES
+                </div>
               </div>
             </div>
 
@@ -1543,7 +1546,7 @@ export function RationWorkspace() {
             </div>
           </div>
 
-          <nav className="hidden items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800 lg:flex">
+          <nav className="hidden items-center gap-0.5 rounded-xl bg-slate-100 p-0.5 dark:bg-slate-800 lg:flex">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -1557,7 +1560,7 @@ export function RationWorkspace() {
                       navigateTab(item.id);
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
                     active
                       ? "bg-white text-brand-800 shadow-sm dark:bg-slate-950 dark:text-[#9ee146]"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
@@ -1571,14 +1574,14 @@ export function RationWorkspace() {
           </nav>
 
           {/* Ligne 2 mobile / Droite desktop : drapeaux circulaires + INRA/FEDNA */}
-          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800 lg:justify-end lg:border-t-0 lg:pt-0">
+          <div className="flex shrink-0 items-center justify-between gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800 lg:justify-end lg:border-t-0 lg:pt-0">
             <LanguageSwitcher locale={locale} onChange={handleSelectLocale} />
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {/* Toggle Mode sombre (desktop uniquement, déjà en ligne 1 sur mobile) */}
               <button
                 onClick={() => setDarkMode((v) => !v)}
-                className="hidden rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 lg:inline-flex"
+                className="hidden rounded-lg border border-slate-200 p-1 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 lg:inline-flex"
                 title={darkMode ? "Mode clair" : "Mode sombre"}
                 aria-label="Mode sombre"
               >
@@ -1588,18 +1591,18 @@ export function RationWorkspace() {
               {isFree ? (
                 <button
                   onClick={() => setShowUpgradeModal(true)}
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#77bc1f] px-2.5 py-1.5 text-xs font-extrabold text-slate-950 shadow-sm hover:opacity-90"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#77bc1f] px-2 py-1 text-[11px] font-extrabold text-slate-950 shadow-sm hover:opacity-90"
                 >
-                  <KeyRound className="h-3.5 w-3.5" />
+                  <KeyRound className="h-3 w-3" />
                   <span>{t.upgradeBtn}</span>
                 </button>
               ) : (
-                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold dark:border-slate-700 dark:bg-slate-800">
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-800">
                   {(["INRA", "FEDNA"] as const).map((std) => (
                     <button
                       key={std}
                       onClick={() => handleSwitchStandard(std)}
-                      className={`rounded-md px-2 py-1 transition ${
+                      className={`rounded-md px-1.5 py-1 transition ${
                         standard === std ? "bg-brand-700 text-white shadow-sm" : "text-slate-600 dark:text-slate-300"
                       }`}
                     >
@@ -1610,7 +1613,7 @@ export function RationWorkspace() {
               )}
 
               <span
-                className={`hidden whitespace-nowrap rounded-lg px-2 py-1.5 text-[10px] font-bold ring-1 lg:inline-flex ${
+                className={`hidden whitespace-nowrap rounded-lg px-1.5 py-1 text-[10px] font-bold ring-1 lg:inline-flex ${
                   isFree
                     ? "bg-amber-50 text-amber-800 ring-amber-200"
                     : isDev
@@ -1624,7 +1627,7 @@ export function RationWorkspace() {
               {IS_PROD_MODE && authUser ? (
                 <button
                   onClick={handleLogout}
-                  className="hidden items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 lg:inline-flex"
+                  className="hidden items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 lg:inline-flex"
                   title={`Déconnexion (${authUser.email})`}
                 >
                   <LogOut className="h-3.5 w-3.5" />

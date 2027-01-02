@@ -48,6 +48,11 @@ class LocationIn(BaseModel):
     longitude: float = Field(..., ge=-180.0, le=180.0)
 
 
+def _is_mobile_ua(request: Request) -> bool:
+    ua = (request.headers.get("user-agent") or "").lower()
+    return any(tok in ua for tok in ("mobile", "android", "iphone", "ipad", "ipod", "blackberry", "iemobile", "opera mini"))
+
+
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterIn, request: Request, db: Session = Depends(get_db)):
     if not payload.accepted_terms:
@@ -71,7 +76,8 @@ def register(payload: RegisterIn, request: Request, db: Session = Depends(get_db
     db.add(tenant)
     db.flush()
 
-    session_id = secrets.token_hex(16)
+    is_mobile = _is_mobile_ua(request)
+    session_id = ("m:" if is_mobile else "d:") + secrets.token_hex(16)
     user = User(
         tenant_id=tenant.id,
         email=payload.email.lower(),
@@ -80,7 +86,8 @@ def register(payload: RegisterIn, request: Request, db: Session = Depends(get_db
         role="admin",
         last_login_at=now,
         last_login_ip=ip,
-        active_session_id=session_id,
+        active_session_id=None if is_mobile else session_id,
+        active_mobile_session_id=session_id if is_mobile else None,
     )
     db.add(user)
     db.flush()
@@ -107,9 +114,13 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     ip = _extract_client_ip(request)
     user.last_login_at = now
     user.last_login_ip = ip
-    session_id = secrets.token_hex(16) if user.role != "super_admin" else None
+    is_mobile = _is_mobile_ua(request)
+    session_id = (("m:" if is_mobile else "d:") + secrets.token_hex(16)) if user.role != "super_admin" else None
     if session_id:
-        user.active_session_id = session_id
+        if is_mobile:
+            user.active_mobile_session_id = session_id
+        else:
+            user.active_session_id = session_id
     db.add(UserLoginEvent(tenant_id=user.tenant_id, user_id=user.id, ip_address=ip, logged_in_at=now))
     db.commit()
 

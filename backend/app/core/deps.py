@@ -40,16 +40,20 @@ def get_current_user(
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utilisateur inactif")
 
-    # Session unique active (anti-partage de compte) : le super_admin garde le multi-appareils
-    if (
-        user.role != "super_admin"
-        and user.active_session_id
-        and payload.get("sid") != user.active_session_id
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Votre session a été remplacée par une connexion sur un autre appareil.",
-        )
+    # 1 session PC + 1 session mobile simultanées (anti-partage : un 2e navigateur sur le même type d'appareil déconnecte le 1er)
+    if user.role != "super_admin":
+        sid = payload.get("sid")
+        if isinstance(sid, str) and sid.startswith("m:"):
+            if user.active_mobile_session_id and sid != user.active_mobile_session_id:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Votre session mobile a été remplacée par une connexion sur un autre téléphone.",
+                )
+        elif user.active_session_id and sid != user.active_session_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Votre session PC a été remplacée par une connexion sur un autre navigateur.",
+            )
     return user
 
 

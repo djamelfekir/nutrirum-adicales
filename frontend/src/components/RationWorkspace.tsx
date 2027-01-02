@@ -231,7 +231,23 @@ export function RationWorkspace() {
   const [authLoading, setAuthLoading] = useState<boolean>(IS_PROD_MODE);
   const [hydrated, setHydrated] = useState(false);
   const [showDevClientsPanel, setShowDevClientsPanel] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [lastSolverSource, setLastSolverSource] = useState<"server_simplex" | "local_offline" | "server_error" | null>(null);
+  const [lastSolverError, setLastSolverError] = useState<string | null>(null);
   const lastCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOnline(navigator.onLine);
+    const onUp = () => setIsOnline(true);
+    const onDown = () => setIsOnline(false);
+    window.addEventListener("online", onUp);
+    window.addEventListener("offline", onDown);
+    return () => {
+      window.removeEventListener("online", onUp);
+      window.removeEventListener("offline", onDown);
+    };
+  }, []);
 
   // Modale Super Admin : consultation des formules et optimisations des abonnés
   const [rationsModalOpen, setRationsModalOpen] = useState(false);
@@ -833,6 +849,7 @@ export function RationWorkspace() {
   }, []);
 
   const handleRunOptimize = async () => {
+    let fallbackReason: string | null = null;
     if (IS_PROD_MODE && authToken) {
       try {
         const res = await computeOptimizeApi(authToken, {
@@ -847,8 +864,10 @@ export function RationWorkspace() {
           requirements.maxIntake > 0
             ? (res.evaluation.intakeEffective / requirements.maxIntake) * 100
             : 0;
-        const solverTag = res.evaluation.solverMethod === "simplex_cbc" ? "Simplexe CBC" : "Optimiseur";
+        const solverTag = res.evaluation.solverMethod === "simplex_cbc" ? "Simplexe CBC — Serveur" : "Serveur";
         const diagNote = res.evaluation.solverDiagnostic ? ` — ⚠ ${res.evaluation.solverDiagnostic}` : "";
+        setLastSolverSource("server_simplex");
+        setLastSolverError(null);
         flash(
           `Ration optimisée [${solverTag}] (${effectiveStandard} / ${currency}) — CI : ${res.evaluation.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%)${diagNote}`
         );
@@ -860,7 +879,7 @@ export function RationWorkspace() {
           flash(
             err instanceof Error
               ? err.message
-              : "Votre session a été remplacée par une connexion sur un autre appareil."
+              : "Votre session a été remplacée par une connexion sur un autre navigateur."
           );
           return;
         }
@@ -868,8 +887,10 @@ export function RationWorkspace() {
           flash(err instanceof Error ? err.message : "Trop de requêtes, patientez quelques secondes.");
           return;
         }
-        // Hors ligne / réseau instable sur le terrain -> repli local
+        fallbackReason = err instanceof Error ? err.message : "Serveur injoignable";
       }
+    } else if (IS_PROD_MODE && !authToken) {
+      fallbackReason = "Session non connectée au serveur";
     }
     const optimized = optimizeRationHeuristicLocal(
       effectiveProfile,
@@ -881,8 +902,13 @@ export function RationWorkspace() {
     setQuantities((prev) => ({ ...prev, ...optimized }));
     const optEval = evaluateRationLocal(effectiveProfile, requirements, visibleIngredients, optimized);
     const ciPct = requirements.maxIntake > 0 ? (optEval.intakeEffective / requirements.maxIntake) * 100 : 0;
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    setLastSolverSource(offline ? "local_offline" : "server_error");
+    setLastSolverError(offline ? "Pas de connexion Internet" : fallbackReason);
     flash(
-      `Ration optimisée (${effectiveStandard} / ${currency}) — CI : ${optEval.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%).`
+      offline
+        ? `⚠ MODE HORS-LIGNE (Pas d'Internet) — Optimisation calculée localement sur l'appareil (${effectiveStandard} / ${currency}) — CI : ${optEval.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%).`
+        : `⚠ MODE LOCAL (${fallbackReason || "Serveur indisponible"}) — Repli sur l'algorithme local (${effectiveStandard} / ${currency}) — CI : ${optEval.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%).`
     );
   };
 
@@ -1868,16 +1894,53 @@ export function RationWorkspace() {
                     {locale === "ar" ? "حفظ للمقارنة" : "Comparer (Avant)"}
                   </button>
                   {mode === "optimize" && (
-                    <button
-                      onClick={handleRunOptimize}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-800"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {t.btnOptimize} ({effectiveStandard} / {unitDA(locale)})
-                    </button>
+                    <>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                          !isOnline || lastSolverSource === "local_offline" || lastSolverSource === "server_error"
+                            ? "bg-amber-100 text-amber-900 ring-1 ring-amber-300"
+                            : "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+                        }`}
+                        title={lastSolverError || undefined}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            !isOnline || lastSolverSource === "local_offline" || lastSolverSource === "server_error"
+                              ? "bg-amber-500"
+                              : "bg-emerald-500"
+                          }`}
+                        />
+                        {!isOnline || lastSolverSource === "local_offline"
+                          ? locale === "ar"
+                            ? "بدون إنترنت (محلي)"
+                            : "Hors-ligne (Local)"
+                          : lastSolverSource === "server_error"
+                            ? "Repli local"
+                            : locale === "ar"
+                              ? "متصل بالخادم"
+                              : "Serveur (Simplexe)"}
+                      </span>
+                      <button
+                        onClick={handleRunOptimize}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-800"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {t.btnOptimize} ({effectiveStandard} / {unitDA(locale)})
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
+
+              {(!isOnline || lastSolverSource === "local_offline" || lastSolverSource === "server_error") && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950">
+                  <span>
+                    {!isOnline || lastSolverSource === "local_offline"
+                      ? "⚠ Pas de connexion Internet : l'application utilise l'algorithme local hors-ligne (résultat approximatif). Reconnectez-vous à Internet puis cliquez « Optimiser » pour obtenir le calcul exact du serveur."
+                      : `⚠ Serveur indisponible (${lastSolverError || "erreur réseau"}) : optimisation effectuée avec l'algorithme local.`}
+                  </span>
+                </div>
+              )}
 
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3.5 py-2.5">

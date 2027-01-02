@@ -864,15 +864,11 @@ export function RationWorkspace() {
           requirements.maxIntake > 0
             ? (res.evaluation.intakeEffective / requirements.maxIntake) * 100
             : 0;
-        const solverTag =
-          res.evaluation.solverMethod === "simplex_cbc"
-            ? "Simplexe CBC — Serveur"
-            : "Serveur (Heuristique)";
         const diagNote = res.evaluation.solverDiagnostic ? ` — ⚠ ${res.evaluation.solverDiagnostic}` : "";
         setLastSolverSource("server_simplex");
         setLastSolverError(null);
         flash(
-          `Ration optimisée [${solverTag}] (${effectiveStandard} / ${currency}) — CI : ${res.evaluation.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%)${diagNote}`
+          `Ration optimisée (${effectiveStandard} / ${currency}) — CI : ${res.evaluation.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%)${diagNote}`
         );
         return;
       } catch (err) {
@@ -1921,7 +1917,7 @@ export function RationWorkspace() {
                             ? "Repli local"
                             : locale === "ar"
                               ? "متصل بالخادم"
-                              : "Serveur (Simplexe)"}
+                              : "Serveur"}
                       </span>
                       <button
                         onClick={handleRunOptimize}

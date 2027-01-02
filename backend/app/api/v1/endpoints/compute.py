@@ -558,11 +558,35 @@ def _optimize(
 
     def _run_simplex_pulp() -> Optional[Tuple[Dict[str, float], str, Optional[str]]]:
         try:
+            import inspect
             import pulp  # type: ignore
         except ImportError:
             return None
         if not active:
             return None
+
+        try:
+            _lp_params = set(inspect.signature(pulp.LpVariable.__init__).parameters.keys())
+        except Exception:
+            _lp_params = set()
+
+        def _make_var(vname: str, lo: float = 0.0, hi: Optional[float] = None):
+            if "lowBound" in _lp_params:
+                return pulp.LpVariable(vname, lowBound=lo, upBound=hi, cat="Continuous")
+            if "low_bound" in _lp_params:
+                return pulp.LpVariable(vname, low_bound=lo, up_bound=hi, cat="Continuous")
+            if "lowbound" in _lp_params:
+                return pulp.LpVariable(vname, lowbound=lo, upbound=hi, cat="Continuous")
+            try:
+                return pulp.LpVariable(vname, lo, hi, "Continuous")
+            except TypeError:
+                v = pulp.LpVariable(vname)
+                if hasattr(v, "bounds"):
+                    v.bounds(lo, hi)
+                else:
+                    v.lowBound = lo
+                    v.upBound = hi
+                return v
 
         def _ing_ee(ing: IngredientPayload) -> float:
             if ing.eePct is not None:
@@ -646,25 +670,25 @@ def _optimize(
             x: Dict[str, Any] = {}
             for idx, ing in enumerate(active):
                 lo, hi = bounds(ing)
-                x[ing.code] = pulp.LpVariable(f"x_{idx}", lowBound=lo, upBound=hi, cat="Continuous")
+                x[ing.code] = _make_var(f"x_{idx}", lo=lo, hi=hi)
 
-            s_ci = pulp.LpVariable("s_ci", lowBound=0.0)
-            s_en = pulp.LpVariable("s_en", lowBound=0.0)
-            s_p1 = pulp.LpVariable("s_p1", lowBound=0.0)
-            s_p2 = pulp.LpVariable("s_p2", lowBound=0.0)
-            s_pdi_pos = pulp.LpVariable("s_pdi_pos", lowBound=0.0)
-            s_pdi_neg = pulp.LpVariable("s_pdi_neg", lowBound=0.0)
-            s_for = pulp.LpVariable("s_for", lowBound=0.0)
-            s_fndf = pulp.LpVariable("s_fndf", lowBound=0.0)
-            s_cb = pulp.LpVariable("s_cb", lowBound=0.0)
-            s_adf = pulp.LpVariable("s_adf", lowBound=0.0)
-            s_ndf = pulp.LpVariable("s_ndf", lowBound=0.0)
-            s_starch = pulp.LpVariable("s_starch", lowBound=0.0)
-            s_ee = pulp.LpVariable("s_ee", lowBound=0.0)
-            s_ca = pulp.LpVariable("s_ca", lowBound=0.0)
-            s_ph = pulp.LpVariable("s_ph", lowBound=0.0)
-            s_cap_lo = pulp.LpVariable("s_cap_lo", lowBound=0.0)
-            s_cap_hi = pulp.LpVariable("s_cap_hi", lowBound=0.0)
+            s_ci = _make_var("s_ci", lo=0.0)
+            s_en = _make_var("s_en", lo=0.0)
+            s_p1 = _make_var("s_p1", lo=0.0)
+            s_p2 = _make_var("s_p2", lo=0.0)
+            s_pdi_pos = _make_var("s_pdi_pos", lo=0.0)
+            s_pdi_neg = _make_var("s_pdi_neg", lo=0.0)
+            s_for = _make_var("s_for", lo=0.0)
+            s_fndf = _make_var("s_fndf", lo=0.0)
+            s_cb = _make_var("s_cb", lo=0.0)
+            s_adf = _make_var("s_adf", lo=0.0)
+            s_ndf = _make_var("s_ndf", lo=0.0)
+            s_starch = _make_var("s_starch", lo=0.0)
+            s_ee = _make_var("s_ee", lo=0.0)
+            s_ca = _make_var("s_ca", lo=0.0)
+            s_ph = _make_var("s_ph", lo=0.0)
+            s_cap_lo = _make_var("s_cap_lo", lo=0.0)
+            s_cap_hi = _make_var("s_cap_hi", lo=0.0)
 
             dm_terms = [(ing.dmPct / 100.0) * x[ing.code] for ing in active]
             dm_tot = pulp.lpSum(dm_terms)
@@ -810,7 +834,11 @@ def _optimize(
         ev_final = _evaluate(p, reqs, ings, best_q)
         return best_q, "simplex_cbc", _diag_from_ev(ev_final)
 
-    lp_res = _run_simplex_pulp()
+    try:
+        lp_res = _run_simplex_pulp()
+    except Exception as exc:
+        print(f"[NutriRum LP] Exception inattendue ({type(exc).__name__}): {exc}")
+        lp_res = None
     if lp_res is not None:
         return lp_res
 

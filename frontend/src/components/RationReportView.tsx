@@ -2,8 +2,8 @@
 
 import { MessageCircle, Printer } from "lucide-react";
 import { formatDA, formatNum, getDisplayCurrency, unitDA, unitKg, unitL } from "@/lib/format";
-import { evaluateBacaCoverage, getBacaNorm } from "@/lib/inra-local";
-import { AnimalProfile, NutritionalRequirements, RationEvaluation } from "@/lib/types";
+import { computeBacaMeq, evaluateBacaCoverage, getBacaNorm } from "@/lib/inra-local";
+import { AnimalProfile, IngredientItem, NutritionalRequirements, RationEvaluation } from "@/lib/types";
 import { AlertBanner } from "./AlertBanner";
 import { LOCALE_META, Locale, TRANSLATIONS, translateIngredientName } from "@/lib/i18n";
 
@@ -11,6 +11,7 @@ interface RationReportViewProps {
   profile: AnimalProfile;
   requirements: NutritionalRequirements;
   evaluation: RationEvaluation;
+  ingredients?: IngredientItem[];
   companyName: string;
   rationName: string;
   isFreeTrial?: boolean;
@@ -23,6 +24,7 @@ export function RationReportView({
   profile,
   requirements,
   evaluation,
+  ingredients = [],
   companyName,
   rationName,
   isFreeTrial = false,
@@ -62,6 +64,20 @@ export function RationReportView({
       (isFreeTrial ? `\n[TEST / FREE VERSION]` : `\nwww.adicales.com`);
     return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   };
+
+  const ingByCode = new Map(ingredients.map((i) => [i.code, i]));
+  let totalUfl = 0;
+  let totalUfv = 0;
+  let totalEnl = 0;
+  let totalEm = 0;
+  for (const line of evaluation.lines) {
+    const ing = ingByCode.get(line.code);
+    if (!ing) continue;
+    totalUfl += line.qtyDmKg * ing.ufl;
+    totalUfv += line.qtyDmKg * ing.ufv;
+    totalEnl += line.qtyDmKg * ing.fednaEnlMcal;
+    totalEm += line.qtyDmKg * ing.fednaEmMcal;
+  }
 
   return (
     <div className="space-y-4">
@@ -110,7 +126,7 @@ export function RationReportView({
       {/* Feuille A4 */}
       <article
         dir={LOCALE_META[locale].dir}
-        className="relative mx-auto max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 print:border-0 print:p-0 print:shadow-none"
+        className="relative mx-auto max-w-6xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 print:max-w-none print:border-0 print:p-0 print:shadow-none"
       >
         {isFreeTrial && (
           <div
@@ -194,49 +210,177 @@ export function RationReportView({
             {t.reportComposition}
           </h3>
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
+            <table className="w-full border-collapse text-[11px] print:text-[9px]">
               <thead>
                 <tr className="bg-brand-700 text-white">
-                  <th className="rounded-ss-lg px-3 py-2 text-start">{t.colIngredient}</th>
-                  <th className="px-3 py-2 text-end">{t.colAsFed}</th>
-                  <th className="px-3 py-2 text-end">{t.colDmKg}</th>
-                  <th className="px-3 py-2 text-end">{t.colDmPct}</th>
-                  <th className="px-3 py-2 text-end">{t.reportTotalLot} ({profile.headCount})</th>
-                  <th className="rounded-se-lg px-3 py-2 text-end">{t.colCostDay}</th>
+                  <th className="rounded-ss-lg px-2 py-2 text-start">{t.colIngredient}</th>
+                  <th className="px-1.5 py-2 text-end">{t.colAsFed}</th>
+                  <th className="px-1.5 py-2 text-end">{t.colDmKg}</th>
+                  <th className="px-1.5 py-2 text-end">{t.colDmPct}</th>
+                  <th className="px-1.5 py-2 text-end">{t.reportTotalLot} ({profile.headCount})</th>
+                  <th className="px-1.5 py-2 text-end">{t.colCostDay}</th>
+                  {requirements.standard === "INRA" ? (
+                    <>
+                      <th className="px-1.5 py-2 text-end">UFL</th>
+                      <th className="px-1.5 py-2 text-end">UFV</th>
+                      <th className="px-1.5 py-2 text-end">PDIN</th>
+                      <th className="px-1.5 py-2 text-end">PDIE</th>
+                      <th className="px-1.5 py-2 text-end">CB %</th>
+                      <th className="px-1.5 py-2 text-end">NDF</th>
+                      <th className="px-1.5 py-2 text-end">ADF</th>
+                      <th className="px-1.5 py-2 text-end">Amid.%</th>
+                      <th className="px-1.5 py-2 text-end">Ca g</th>
+                      <th className="px-1.5 py-2 text-end">P g</th>
+                      <th className="rounded-se-lg px-1.5 py-2 text-end">BACA</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="px-1.5 py-2 text-end">ENl</th>
+                      <th className="px-1.5 py-2 text-end">EM</th>
+                      <th className="px-1.5 py-2 text-end">PB</th>
+                      <th className="px-1.5 py-2 text-end">PDIA</th>
+                      <th className="px-1.5 py-2 text-end">NDF</th>
+                      <th className="px-1.5 py-2 text-end">ADF</th>
+                      <th className="px-1.5 py-2 text-end">Amid.%</th>
+                      <th className="px-1.5 py-2 text-end">Ca g</th>
+                      <th className="px-1.5 py-2 text-end">P g</th>
+                      <th className="rounded-se-lg px-1.5 py-2 text-end">BACA</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {evaluation.lines.map((line) => (
-                  <tr key={line.code} className="border-b border-slate-200">
-                    <td className="px-3 py-2 font-medium text-slate-800">
-                      {translateIngredientName(line.code, line.name, locale)}
-                    </td>
-                    <td className="px-3 py-2 text-end font-bold tabular-nums text-slate-900">
-                      {formatNum(line.qtyAsFedKg)}
-                    </td>
-                    <td className="px-3 py-2 text-end tabular-nums text-slate-600">
-                      {formatNum(line.qtyDmKg)}
-                    </td>
-                    <td className="px-3 py-2 text-end tabular-nums text-slate-600">
-                      {formatNum(line.pctDm, 1)}%
-                    </td>
-                    <td className="px-3 py-2 text-end font-semibold tabular-nums text-slate-800">
-                      {formatNum(line.batchAsFedKg, 1, locale)} {unitKg(locale)}
-                    </td>
-                    <td className="px-3 py-2 text-end tabular-nums text-slate-700">
-                      {formatDA(line.costPerHeadDay, 2, locale)}
-                    </td>
-                  </tr>
-                ))}
+                {evaluation.lines.map((line) => {
+                  const ing = ingByCode.get(line.code);
+                  const baca = ing ? computeBacaMeq(ing) : null;
+                  return (
+                    <tr key={line.code} className="border-b border-slate-200">
+                      <td className="px-2 py-1.5 font-medium text-slate-800">
+                        {translateIngredientName(line.code, line.name, locale)}
+                      </td>
+                      <td className="px-1.5 py-1.5 text-end font-bold tabular-nums text-slate-900">
+                        {formatNum(line.qtyAsFedKg)}
+                      </td>
+                      <td className="px-1.5 py-1.5 text-end tabular-nums text-slate-600">
+                        {formatNum(line.qtyDmKg)}
+                      </td>
+                      <td className="px-1.5 py-1.5 text-end tabular-nums text-slate-600">
+                        {formatNum(line.pctDm, 1)}%
+                      </td>
+                      <td className="px-1.5 py-1.5 text-end font-semibold tabular-nums text-slate-800">
+                        {formatNum(line.batchAsFedKg, 1, locale)} {unitKg(locale)}
+                      </td>
+                      <td className="px-1.5 py-1.5 text-end tabular-nums text-slate-700">
+                        {formatDA(line.costPerHeadDay, 2, locale)}
+                      </td>
+                      {requirements.standard === "INRA" ? (
+                        <>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.ufl.toFixed(2) : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.ufv.toFixed(2) : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.pdinG : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.pdieG : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? `${ing.crudeFiberPct}%` : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.ndfPct : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.adfPct : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? `${ing.starchPct}%` : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.caG : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.pG : "—"}</td>
+                          <td
+                            className={`px-1.5 py-1.5 text-end font-bold tabular-nums ${
+                              baca !== null && baca > 0
+                                ? "text-emerald-700"
+                                : baca !== null && baca < 0
+                                  ? "text-rose-700"
+                                  : "text-slate-500"
+                            }`}
+                          >
+                            {baca === null ? "—" : baca > 0 ? `+${baca}` : baca}
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.fednaEnlMcal.toFixed(2) : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.fednaEmMcal.toFixed(2) : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.fednaPbG : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.fednaPdiaG : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.ndfPct : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.adfPct : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? `${ing.starchPct}%` : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.caG : "—"}</td>
+                          <td className="px-1.5 py-1.5 text-end tabular-nums">{ing ? ing.pG : "—"}</td>
+                          <td
+                            className={`px-1.5 py-1.5 text-end font-bold tabular-nums ${
+                              baca !== null && baca > 0
+                                ? "text-emerald-700"
+                                : baca !== null && baca < 0
+                                  ? "text-rose-700"
+                                  : "text-slate-500"
+                            }`}
+                          >
+                            {baca === null ? "—" : baca > 0 ? `+${baca}` : baca}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
                 <tr className="border-t-2 border-brand-700 bg-brand-50 font-bold">
-                  <td className="px-3 py-2">{t.reportTotal}</td>
-                  <td className="px-3 py-2 text-end tabular-nums">{formatNum(evaluation.totalAsFedKg, 2, locale)} {unitKg(locale)}</td>
-                  <td className="px-3 py-2 text-end tabular-nums">{formatNum(evaluation.totalDmKg, 2, locale)} {unitKg(locale)}</td>
-                  <td className="px-3 py-2 text-end tabular-nums">100,0%</td>
-                  <td className="px-3 py-2 text-end tabular-nums">
+                  <td className="px-2 py-2">{t.reportTotal}</td>
+                  <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.totalAsFedKg, 2, locale)} {unitKg(locale)}</td>
+                  <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.totalDmKg, 2, locale)} {unitKg(locale)}</td>
+                  <td className="px-1.5 py-2 text-end tabular-nums">100,0%</td>
+                  <td className="px-1.5 py-2 text-end tabular-nums">
                     {formatNum(evaluation.totalAsFedKg * profile.headCount, 1, locale)} {unitKg(locale)}
                   </td>
-                  <td className="px-3 py-2 text-end tabular-nums">{formatDA(evaluation.costPerHeadDay, 2, locale)}</td>
+                  <td className="px-1.5 py-2 text-end tabular-nums">{formatDA(evaluation.costPerHeadDay, 2, locale)}</td>
+                  {requirements.standard === "INRA" ? (
+                    <>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{totalUfl.toFixed(2)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{totalUfv.toFixed(2)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.proteinPrimarySupplyG, 0, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.proteinSecondarySupplyG, 0, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.cbPctDm, 1, locale)}%</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.ndfPctDm, 1, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.adfPctDm, 1, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.starchPctDm, 1, locale)}%</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.caSupplyG, 1, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.pSupplyG, 1, locale)}</td>
+                      <td
+                        className={`px-1.5 py-2 text-end font-extrabold tabular-nums ${
+                          evaluation.dcadMeqKgDm > 0
+                            ? "text-emerald-700"
+                            : evaluation.dcadMeqKgDm < 0
+                              ? "text-rose-700"
+                              : "text-slate-600"
+                        }`}
+                      >
+                        {evaluation.dcadMeqKgDm > 0 ? `+${evaluation.dcadMeqKgDm}` : evaluation.dcadMeqKgDm}
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{totalEnl.toFixed(2)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{totalEm.toFixed(2)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.proteinPrimarySupplyG, 0, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.proteinSecondarySupplyG, 0, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.ndfPctDm, 1, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.adfPctDm, 1, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.starchPctDm, 1, locale)}%</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.caSupplyG, 1, locale)}</td>
+                      <td className="px-1.5 py-2 text-end tabular-nums">{formatNum(evaluation.pSupplyG, 1, locale)}</td>
+                      <td
+                        className={`px-1.5 py-2 text-end font-extrabold tabular-nums ${
+                          evaluation.dcadMeqKgDm > 0
+                            ? "text-emerald-700"
+                            : evaluation.dcadMeqKgDm < 0
+                              ? "text-rose-700"
+                              : "text-slate-600"
+                        }`}
+                      >
+                        {evaluation.dcadMeqKgDm > 0 ? `+${evaluation.dcadMeqKgDm}` : evaluation.dcadMeqKgDm}
+                      </td>
+                    </>
+                  )}
                 </tr>
               </tbody>
             </table>
@@ -292,6 +436,24 @@ export function RationReportView({
               </span>
               <span>{requirements.standard === "FEDNA" ? "Almidón" : "Amidon"} (max {requirements.maxStarchPctDm}%)</span>
               <span className="text-end font-semibold">{evaluation.starchPctDm}% MS</span>
+              <span>NDF fourrager (min {requirements.minForageNdfPctDm ?? 19}%)</span>
+              <span className="text-end font-semibold">{evaluation.forageNdfPctDm ?? "—"}% MS</span>
+              <span>MG / Lipides EE (max {requirements.maxEePctDm ?? 5.5}%)</span>
+              <span className="text-end font-semibold">{evaluation.eePctDm}% MS</span>
+              {requirements.standard === "INRA" && (
+                <>
+                  <span>BPR / ΔdMO INRA 2018</span>
+                  <span className="text-end font-semibold">
+                    {(evaluation.bprGPerKgDm ?? 0) > 0 ? `+${evaluation.bprGPerKgDm}` : evaluation.bprGPerKgDm ?? 0} g/kg MS (Δ {evaluation.deltaDmoTotalPct ?? 0}%)
+                  </span>
+                </>
+              )}
+              {profile.species === "dairy_cattle" && (evaluation.lysDiPctPdie ?? 0) > 0 && (
+                <>
+                  <span>LysDI / MetDI (% PDIE)</span>
+                  <span className="text-end font-semibold">{evaluation.lysDiPctPdie}% / {evaluation.metDiPctPdie}%</span>
+                </>
+              )}
               <span>Ca / P</span>
               <span className="text-end font-semibold">{evaluation.caPRatio ?? "—"}</span>
               <span>{t.reportActiveStd}</span>

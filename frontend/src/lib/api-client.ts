@@ -376,7 +376,12 @@ export async function computeOptimizeApi(
 ): Promise<{
   requirements: Record<string, unknown>;
   quantities: Record<string, number>;
-  evaluation: { intakeEffective: number; costPerHeadDay: number };
+  evaluation: {
+    intakeEffective: number;
+    costPerHeadDay: number;
+    solverMethod?: string;
+    solverDiagnostic?: string;
+  };
 }> {
   const res = await fetch(`${API_URL}/compute/optimize`, {
     method: "POST",

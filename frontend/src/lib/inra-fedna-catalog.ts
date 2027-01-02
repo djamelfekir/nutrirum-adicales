@@ -83,6 +83,79 @@ export const SPECIES_PRESET_VISIBLE_CODES: Record<Species, string[]> = {
   ],
 };
 
+// Valeurs complémentaires issues des tables FEDNA 2019 (EE, LysDI %PDIE, MetDI %PDIE)
+// et INRA 2018 Systali (BPR g/kg MS) pour le calcul complet (Lots 1, 2 & 3)
+const EXTRA_TABLE_VALUES: Record<
+  string,
+  { eePct?: number; bprG?: number; lysDiPctPdie?: number; metDiPctPdie?: number }
+> = {
+  // Fourrages
+  ENS_MAIS: { eePct: 2.4, bprG: -35, lysDiPctPdie: 6.7, metDiPctPdie: 2.0 },
+  FE1010: { eePct: 2.3, bprG: -34, lysDiPctPdie: 6.7, metDiPctPdie: 2.0 },
+  FE1030: { eePct: 2.6, bprG: -38, lysDiPctPdie: 6.6, metDiPctPdie: 2.0 },
+  ENS_SORGHO: { eePct: 2.8, bprG: -25, lysDiPctPdie: 6.5, metDiPctPdie: 1.9 },
+  FOIN_VA: { eePct: 2.2, bprG: 8, lysDiPctPdie: 6.9, metDiPctPdie: 1.9 },
+  FOIN_GRAM: { eePct: 2.1, bprG: -5, lysDiPctPdie: 6.9, metDiPctPdie: 1.9 },
+  FH1020: { eePct: 2.2, bprG: 5, lysDiPctPdie: 6.9, metDiPctPdie: 1.9 },
+  FH2010: { eePct: 2.1, bprG: 0, lysDiPctPdie: 6.9, metDiPctPdie: 1.9 },
+  FH3010: { eePct: 2.0, bprG: 42, lysDiPctPdie: 6.8, metDiPctPdie: 1.8 },
+  FH3020: { eePct: 1.9, bprG: 30, lysDiPctPdie: 6.7, metDiPctPdie: 1.8 },
+  LUZ_DESH: { eePct: 1.9, bprG: 21, lysDiPctPdie: 6.7, metDiPctPdie: 1.8 },
+  PAILLE: { eePct: 1.0, bprG: -25, lysDiPctPdie: 6.5, metDiPctPdie: 1.8 },
+  FH7020: { eePct: 1.1, bprG: -22, lysDiPctPdie: 6.5, metDiPctPdie: 1.8 },
+  FP0040: { eePct: 1.4, bprG: 10, lysDiPctPdie: 6.6, metDiPctPdie: 1.8 },
+  DZ_FOIN_AVOINE: { eePct: 2.0, bprG: -12, lysDiPctPdie: 6.8, metDiPctPdie: 1.9 },
+  DZ_BERSIM: { eePct: 2.4, bprG: 22, lysDiPctPdie: 6.9, metDiPctPdie: 1.8 },
+  // Céréales & coproduits (Tablas FEDNA 2019 + INRA 2018 Systali)
+  MAIS_GR: { eePct: 3.8, bprG: -53, lysDiPctPdie: 6.1, metDiPctPdie: 2.0 },
+  ORGE: { eePct: 1.9, bprG: -23, lysDiPctPdie: 7.0, metDiPctPdie: 2.0 },
+  CC2010: { eePct: 1.6, bprG: -13, lysDiPctPdie: 7.1, metDiPctPdie: 2.1 },
+  CC4010: { eePct: 5.4, bprG: -14, lysDiPctPdie: 7.6, metDiPctPdie: 2.2 },
+  CC5010: { eePct: 1.7, bprG: -21, lysDiPctPdie: 7.1, metDiPctPdie: 2.0 },
+  CC6010: { eePct: 3.4, bprG: -48, lysDiPctPdie: 5.5, metDiPctPdie: 1.8 },
+  CC7010: { eePct: 1.5, bprG: -34, lysDiPctPdie: 7.8, metDiPctPdie: 2.2 },
+  SON_BLE: { eePct: 3.8, bprG: 34, lysDiPctPdie: 6.8, metDiPctPdie: 1.9 },
+  CS0120: { eePct: 4.0, bprG: 35, lysDiPctPdie: 6.8, metDiPctPdie: 1.9 },
+  DRECHES: { eePct: 7.9, bprG: 34, lysDiPctPdie: 5.8, metDiPctPdie: 1.6 },
+  DZ_DRECHES_HUM: { eePct: 7.9, bprG: 34, lysDiPctPdie: 5.8, metDiPctPdie: 1.6 },
+  CC9010: { eePct: 0.7, bprG: -57, lysDiPctPdie: 7.4, metDiPctPdie: 1.9 },
+  CC9020: { eePct: 0.7, bprG: -55, lysDiPctPdie: 7.4, metDiPctPdie: 1.9 },
+  FEDNA_CITR: { eePct: 1.8, bprG: -45, lysDiPctPdie: 7.0, metDiPctPdie: 1.9 },
+  FEDNA_SOJH: { eePct: 2.5, bprG: -15, lysDiPctPdie: 7.5, metDiPctPdie: 1.8 },
+  FEDNA_ORUJ: { eePct: 0.6, bprG: 18, lysDiPctPdie: 7.1, metDiPctPdie: 1.5 },
+  CC0100: { eePct: 0.1, bprG: 25, lysDiPctPdie: 8.0, metDiPctPdie: 2.1 },
+  CC0110: { eePct: 0.1, bprG: -48, lysDiPctPdie: 8.0, metDiPctPdie: 2.1 },
+  CC0130: { eePct: 8.5, bprG: 74, lysDiPctPdie: 5.3, metDiPctPdie: 1.9 },
+  CC0140: { eePct: 2.9, bprG: 54, lysDiPctPdie: 6.2, metDiPctPdie: 1.9 },
+  CC0150: { eePct: 3.0, bprG: 118, lysDiPctPdie: 3.5, metDiPctPdie: 2.1 },
+  CR3010: { eePct: 0.8, bprG: -71, lysDiPctPdie: 7.3, metDiPctPdie: 2.1 },
+  CR4010: { eePct: 4.5, bprG: -20, lysDiPctPdie: 6.8, metDiPctPdie: 1.8 },
+  CR5010: { eePct: 0.6, bprG: -60, lysDiPctPdie: 7.5, metDiPctPdie: 2.0 },
+  DZ_DATTES: { eePct: 1.0, bprG: -65, lysDiPctPdie: 6.5, metDiPctPdie: 1.8 },
+  // Protéines & oléagineux (FEDNA 2019 + INRA 2018 Systali)
+  TT_SOJA: { eePct: 1.9, bprG: 244, lysDiPctPdie: 6.9, metDiPctPdie: 1.6 },
+  CP1010: { eePct: 1.9, bprG: 224, lysDiPctPdie: 6.9, metDiPctPdie: 1.5 },
+  TT_COLZA: { eePct: 2.5, bprG: 169, lysDiPctPdie: 6.8, metDiPctPdie: 1.9 },
+  CP3010: { eePct: 1.5, bprG: 150, lysDiPctPdie: 5.9, metDiPctPdie: 2.0 },
+  CP3020: { eePct: 1.2, bprG: 216, lysDiPctPdie: 5.7, metDiPctPdie: 2.0 },
+  CP4010: { eePct: 3.1, bprG: 115, lysDiPctPdie: 5.6, metDiPctPdie: 1.7 },
+  CP5010: { eePct: 1.1, bprG: 83, lysDiPctPdie: 7.8, metDiPctPdie: 1.9 },
+  CP5020: { eePct: 1.7, bprG: 129, lysDiPctPdie: 7.4, metDiPctPdie: 1.6 },
+  CP5030: { eePct: 5.4, bprG: 201, lysDiPctPdie: 6.8, metDiPctPdie: 1.5 },
+  CP6010: { eePct: 22.0, bprG: 163, lysDiPctPdie: 6.8, metDiPctPdie: 1.5 },
+  CP6020: { eePct: 44.6, bprG: 65, lysDiPctPdie: 7.2, metDiPctPdie: 2.0 },
+  CR6030: { eePct: 19.6, bprG: 75, lysDiPctPdie: 6.3, metDiPctPdie: 1.8 },
+  CP7010: { eePct: 2.0, bprG: 15, lysDiPctPdie: 5.6, metDiPctPdie: 1.8 },
+  CP7020: { eePct: 2.7, bprG: 35, lysDiPctPdie: 5.0, metDiPctPdie: 1.6 },
+  CP8010: { eePct: 2.2, bprG: 190, lysDiPctPdie: 7.4, metDiPctPdie: 1.7 },
+  CR6010: { eePct: 99.0, bprG: 0, lysDiPctPdie: 0, metDiPctPdie: 0 },
+  CR6020: { eePct: 99.0, bprG: 0, lysDiPctPdie: 0, metDiPctPdie: 0 },
+  FEDNA_JABON: { eePct: 84.0, bprG: 0, lysDiPctPdie: 0, metDiPctPdie: 0 },
+  UREE_ENC: { eePct: 0.0, bprG: 2444, lysDiPctPdie: 0, metDiPctPdie: 0 },
+  AD3010: { eePct: 0.0, bprG: 0, lysDiPctPdie: 0, metDiPctPdie: 85.0 },
+  AD4010: { eePct: 0.0, bprG: 0, lysDiPctPdie: 80.0, metDiPctPdie: 0 },
+};
+
 // Valeurs par défaut si un ingrédient n'a pas de données spécifiques d'encombrement
 function fRow(
   code: string,
@@ -109,6 +182,12 @@ function fRow(
   extra?: Partial<IngredientItem>
 ): IngredientItem {
   const isForage = category === "forage";
+  const tbl = EXTRA_TABLE_VALUES[code];
+  const defaultEe = isForage ? 2.0 : category === "mineral_cmv" || category === "urea_additive" ? 0 : 2.5;
+  const fallbackBpr =
+    category === "mineral_cmv"
+      ? 0
+      : Math.round(pbG - pdiaG * 1.25 - Math.max(0, pdieG - pdiaG) * 1.56);
   return {
     id: `cat-${code.toLowerCase()}`,
     code,
@@ -133,6 +212,10 @@ function fRow(
     fednaPdiaG: pdiaG,
     caG,
     pG,
+    eePct: tbl?.eePct ?? defaultEe,
+    bprG: tbl?.bprG ?? fallbackBpr,
+    lysDiPctPdie: tbl?.lysDiPctPdie ?? (category === "mineral_cmv" || category === "urea_additive" ? 0 : isForage ? 6.9 : 6.5),
+    metDiPctPdie: tbl?.metDiPctPdie ?? (category === "mineral_cmv" || category === "urea_additive" ? 0 : 1.9),
     priceDzdKg,
     verificationStatus: "verified",
     sourceNote,

@@ -46,6 +46,7 @@ export type DairyBreed =
   | "jersiaise"
   | "locale_amelioree";
 export type LactationStage = "early" | "mid" | "late" | "dry" | "none";
+export type ClimateMode = "normal" | "heat_moderate" | "heat_severe";
 export type IngredientCategory = "forage" | "concentrate" | "byproduct" | "mineral_cmv" | "urea_additive";
 export type ConstraintUnit = "kg_as_fed" | "kg_dm" | "pct_dm";
 export type PriceUnit = "kg" | "quintal" | "ton";
@@ -69,6 +70,8 @@ export interface AnimalProfile {
   proteinGL: number;
   lactationStage: LactationStage;
   targetAdgG: number;
+  climateMode?: ClimateMode;
+  useInraInteractions?: boolean;
 }
 
 export interface SavedRationSnapshot {
@@ -112,6 +115,11 @@ export interface NutritionalRequirements {
   maxPdiGapGPerUf: number;
   caPMin: number;
   caPMax: number;
+  maxEePctDm?: number;
+  minForageNdfPctDm?: number;
+  bcsEnergyDelta?: number;
+  climateIntakeFactor?: number;
+  climateMaintFactor?: number;
 }
 
 export interface IngredientItem {
@@ -141,13 +149,16 @@ export interface IngredientItem {
   // Minéraux (communs, g/kg MS)
   caG: number;
   pG: number;
-  // Optionnels : Matière grasse, Sucres & Électrolytes BACA/DCAD (g/kg MS)
+  // Optionnels : Matière grasse, Sucres, Électrolytes BACA/DCAD, BPR INRA 2018 & AADI (% PDIE)
   eePct?: number;
   sugarsPct?: number;
   naG?: number;
   kG?: number;
   clG?: number;
   sG?: number;
+  bprG?: number;
+  lysDiPctPdie?: number;
+  metDiPctPdie?: number;
   // Prix marché DZD / kg brut
   priceDzdKg: number;
   defaultMaxAsFedKg?: number;
@@ -204,6 +215,16 @@ export interface RationEvaluation {
   eePctDm: number;
   sugarsPctDm: number;
   dcadMeqKgDm: number;
+  forageNdfPctDm?: number;
+  bprGPerKgDm?: number;
+  deltaDmoTotalPct?: number;
+  energyRawSupply?: number;
+  lysDiPctPdie?: number;
+  metDiPctPdie?: number;
+  lysDiSupplyG?: number;
+  metDiSupplyG?: number;
+  solverMethod?: string;
+  solverDiagnostic?: string;
   milkRevenueHeadDay: number | null;
   iofcPerHeadDay: number | null;
   iofcPerBatchMonth: number | null;

@@ -85,6 +85,8 @@ export const DEFAULT_ANIMAL_PROFILE: AnimalProfile = {
   targetAdgG: 0,
   dairyBreed: "prim_holstein",
   bodyConditionScore: 2.5,
+  climateMode: "normal",
+  useInraInteractions: true,
 };
 
 import {
@@ -133,12 +135,30 @@ export interface BacaNormInfo {
   isAnionic: boolean;
 }
 
+export function getClimateModifiers(profile: AnimalProfile): {
+  intakeFactor: number;
+  maintFactor: number;
+  bacaTarget: number;
+  bacaMin: number;
+  bacaMax: number;
+} {
+  const mode = profile.climateMode ?? "normal";
+  if (mode === "heat_severe") {
+    return { intakeFactor: 0.85, maintFactor: 1.16, bacaTarget: 360, bacaMin: 300, bacaMax: 440 };
+  }
+  if (mode === "heat_moderate") {
+    return { intakeFactor: 0.92, maintFactor: 1.08, bacaTarget: 320, bacaMin: 260, bacaMax: 400 };
+  }
+  return { intakeFactor: 1.0, maintFactor: 1.0, bacaTarget: 250, bacaMin: 200, bacaMax: 350 };
+}
+
 export function getBacaNorm(profile: AnimalProfile): BacaNormInfo {
   if (profile.species === "dairy_cattle" && profile.lactationStage === "dry") {
     return { target: -50, min: -100, max: 0, isAnionic: true };
   }
   if (profile.species === "dairy_cattle" || profile.species === "goat") {
-    return { target: 250, min: 200, max: 350, isAnionic: false };
+    const clim = getClimateModifiers(profile);
+    return { target: clim.bacaTarget, min: clim.bacaMin, max: clim.bacaMax, isAnionic: false };
   }
   return { target: 150, min: 100, max: 250, isAnionic: false };
 }
@@ -174,27 +194,39 @@ export function calculateRequirementsLocal(
 ): NutritionalRequirements {
   const lw = Math.max(20, p.liveWeightKg);
   const mw = Math.pow(lw, 0.75);
+  const clim = getClimateModifiers(p);
+  const nec = Math.min(5, Math.max(0, p.bodyConditionScore ?? 2.5));
+  const maxEePctDm = p.species === "beef_cattle" ? 6.0 : 5.5;
+  const minForageNdfPctDm =
+    p.species === "dairy_cattle" ? 19 : p.species === "goat" ? 16 : p.species === "sheep" ? 12 : 10;
 
   if (standard === "FEDNA") {
     if (p.species === "dairy_cattle") {
-      const enlMaint = 0.08 * mw * p.activityFactor;
+      const enlMaint = 0.08 * mw * p.activityFactor * clim.maintFactor;
       const milk = p.lactationStage === "dry" ? 0 : Math.max(0, p.milkYieldL);
       const enlPerL = 0.3512 + 0.0962 * (p.fatGL / 10); // ~0.72 Mcal/L à 38 g/L TB
       const enlProd = p.lactationStage === "dry" ? 2.7 : milk * enlPerL;
+      const bcsDeltaUfl =
+        p.lactationStage === "early" && nec > 2.25
+          ? -Math.min(3.5, (nec - 2.0) * 1.8)
+          : (p.lactationStage === "late" || p.lactationStage === "dry") && nec < 2.5
+            ? (2.5 - nec) * 1.5
+            : 0;
+      const bcsDeltaEnl = bcsDeltaUfl * 1.7;
       const pbNeed = p.lactationStage === "dry" ? 1350 : 5.6 * mw + milk * (1.8 + 0.025 * p.proteinGL) * 32;
       const pdiaNeed = p.lactationStage === "dry" ? 420 : 1.5 * mw + milk * 18;
       const stageFactor = p.lactationStage === "early" ? 0.85 : p.lactationStage === "late" ? 1.02 : 1.0;
       const parityFactor = p.parityMultiparous ? 1.0 : 0.92;
       const fcm4 = milk * (0.4 + 0.015 * p.fatGL); // Lait corrigé à 4 % MG (NRC 2001 / FEDNA)
       const imsMax =
-        p.lactationStage === "dry"
+        (p.lactationStage === "dry"
           ? 0.02 * lw * (p.parityMultiparous ? 1.0 : 0.95) // 2,0 % du PV (tarissement)
-          : (0.372 * fcm4 + 0.0968 * mw) * stageFactor * parityFactor;
+          : (0.372 * fcm4 + 0.0968 * mw) * stageFactor * parityFactor) * clim.intakeFactor;
 
       return {
         standard: "FEDNA",
         energyUnit: "ENl (Mcal)",
-        energyNeed: round(enlMaint + enlProd, 2),
+        energyNeed: round(Math.max(4, enlMaint + enlProd + bcsDeltaEnl), 2),
         proteinPrimaryLabel: "PB",
         proteinPrimaryNeedG: round(pbNeed, 0),
         proteinSecondaryLabel: "PDIA",
@@ -211,6 +243,11 @@ export function calculateRequirementsLocal(
         maxPdiGapGPerUf: 999,
         caPMin: 1.3,
         caPMax: 2.2,
+        maxEePctDm,
+        minForageNdfPctDm,
+        bcsEnergyDelta: round(bcsDeltaEnl, 2),
+        climateIntakeFactor: clim.intakeFactor,
+        climateMaintFactor: clim.maintFactor,
       };
     }
 
@@ -228,7 +265,7 @@ export function calculateRequirementsLocal(
       return {
         standard: "FEDNA",
         energyUnit: "EM (Mcal)",
-        energyNeed: round(0.125 * mw * p.activityFactor + 5.8 * adgKg, 2),
+        energyNeed: round(0.125 * mw * p.activityFactor * clim.maintFactor + 5.8 * adgKg, 2),
         proteinPrimaryLabel: "PB",
         proteinPrimaryNeedG: round(4.8 * mw + 460 * adgKg, 0),
         proteinSecondaryLabel: "PDIA",
@@ -236,7 +273,7 @@ export function calculateRequirementsLocal(
         caNeedG: round(0.06 * lw + 18 * adgKg, 1),
         pNeedG: round(0.045 * lw + 10 * adgKg, 1),
         intakeUnit: "kg MS",
-        maxIntake: round(dmiPct * lw, 1), // % PV selon catégorie + type génétique (NRC/FEDNA)
+        maxIntake: round(dmiPct * lw * clim.intakeFactor, 1), // % PV selon catégorie + type génétique (NRC/FEDNA)
         minForagePctDm: 20,
         minCbPctDm: 10,
         minNdfPctDm: 22,
@@ -245,6 +282,10 @@ export function calculateRequirementsLocal(
         maxPdiGapGPerUf: 999,
         caPMin: 1.3,
         caPMax: 2.2,
+        maxEePctDm,
+        minForageNdfPctDm,
+        climateIntakeFactor: clim.intakeFactor,
+        climateMaintFactor: clim.maintFactor,
       };
     }
 
@@ -259,7 +300,7 @@ export function calculateRequirementsLocal(
     return {
       standard: "FEDNA",
       energyUnit: "ENl (Mcal)",
-      energyNeed: round(0.06 * mw * p.activityFactor + milk * 0.72 + adgKgSmall * 2.5, 2),
+      energyNeed: round(0.06 * mw * p.activityFactor * clim.maintFactor + milk * 0.72 + adgKgSmall * 2.5, 2),
       proteinPrimaryLabel: "PB",
       proteinPrimaryNeedG: round(4.5 * mw + milk * 85 + adgKgSmall * 380, 0),
       proteinSecondaryLabel: "PDIA",
@@ -267,7 +308,7 @@ export function calculateRequirementsLocal(
       caNeedG: round(0.08 * lw + milk * 3.8 + adgKgSmall * 8, 1),
       pNeedG: round(0.055 * lw + milk * 2.1 + adgKgSmall * 4.5, 1),
       intakeUnit: "kg MS",
-      maxIntake: round(dmiFactor * lw + 0.35 * milk, 1),
+      maxIntake: round((dmiFactor * lw + 0.35 * milk) * clim.intakeFactor, 1),
       minForagePctDm: p.species === "sheep" ? 30 : 40,
       minCbPctDm: p.species === "sheep" ? 12 : 14,
       minNdfPctDm: p.species === "sheep" ? 25 : 28,
@@ -276,6 +317,10 @@ export function calculateRequirementsLocal(
       maxPdiGapGPerUf: 999,
       caPMin: 1.3,
       caPMax: 2.2,
+      maxEePctDm,
+      minForageNdfPctDm,
+      climateIntakeFactor: clim.intakeFactor,
+      climateMaintFactor: clim.maintFactor,
     };
   }
 
@@ -283,7 +328,7 @@ export function calculateRequirementsLocal(
   if (p.species === "dairy_cattle") {
     // Correspondance Iact INRA 2018 (p. 280) : 0,95 entravée | 1,0 stab. libre | 1,1 pâturage plaine
     const inraIact = p.activityFactor <= 1.0 ? 0.95 : p.activityFactor <= 1.1 ? 1.0 : 1.1;
-    const uflMaint = 0.0536 * mw * inraIact; // éq. 17.9
+    const uflMaint = 0.0536 * mw * inraIact * clim.maintFactor; // éq. 17.9 + climat
     const pdiMaint = 3.25 * mw;
     const caMaint = 0.06 * lw;
     const pMaint = 0.045 * lw;
@@ -294,7 +339,13 @@ export function calculateRequirementsLocal(
     let pProd = 0;
     let ciUel = 12.5;
 
-    const nec = Math.min(5, Math.max(0, p.bodyConditionScore ?? 2.5));
+    const bcsDeltaUfl =
+      p.lactationStage === "early" && nec > 2.25
+        ? -Math.min(3.5, (nec - 2.0) * 1.8)
+        : (p.lactationStage === "late" || p.lactationStage === "dry") && nec < 2.5
+          ? (2.5 - nec) * 1.5
+          : 0;
+
     if (p.lactationStage === "dry") {
       uflProd = 1.6;
       pdiProd = 180;
@@ -318,7 +369,7 @@ export function calculateRequirementsLocal(
     return {
       standard: "INRA",
       energyUnit: "UFL",
-      energyNeed: round(uflMaint + uflProd, 2),
+      energyNeed: round(Math.max(4, uflMaint + uflProd + bcsDeltaUfl), 2),
       proteinPrimaryLabel: "PDIN",
       proteinPrimaryNeedG: round(pdiMaint + pdiProd, 1),
       proteinSecondaryLabel: "PDIE",
@@ -326,7 +377,7 @@ export function calculateRequirementsLocal(
       caNeedG: round(caMaint + caProd, 1),
       pNeedG: round(pMaint + pProd, 1),
       intakeUnit: "UEL",
-      maxIntake: round(ciUel, 2),
+      maxIntake: round(ciUel * clim.intakeFactor, 2),
       minForagePctDm: 45,
       minCbPctDm: 15,
       minNdfPctDm: 30,
@@ -335,6 +386,11 @@ export function calculateRequirementsLocal(
       maxPdiGapGPerUf: 15,
       caPMin: 1.3,
       caPMax: 2.2,
+      maxEePctDm,
+      minForageNdfPctDm,
+      bcsEnergyDelta: round(bcsDeltaUfl, 2),
+      climateIntakeFactor: clim.intakeFactor,
+      climateMaintFactor: clim.maintFactor,
     };
   }
 
@@ -344,7 +400,7 @@ export function calculateRequirementsLocal(
         ? p.animalCategory
         : "young_bull";
     const adgKg = Math.max(0, p.targetAdgG) / 1000;
-    const ufvMaint = (1.4 + 0.6 * (lw / 100)) * p.activityFactor * 0.93;
+    const ufvMaint = (1.4 + 0.6 * (lw / 100)) * p.activityFactor * 0.93 * clim.maintFactor;
     const ufvGain = (2.1 * adgKg + 1.1 * adgKg * adgKg) * Math.pow(lw / 400, 0.75);
     let ciUeb: number;
     if (catKey === "young_bull") {
@@ -356,7 +412,6 @@ export function calculateRequirementsLocal(
       ciUeb = 0.2205 * Math.pow(lw, 0.6);
     } else if (catKey === "cull_cow") {
       // INRA 2018 éq. 19.19 : CI = 3,2 + 0,015×PV − 0,002×PV×(NEC − 2,5)
-      const nec = Math.min(5, Math.max(0, p.bodyConditionScore ?? 2.5));
       ciUeb = Math.max(4, 3.2 + 0.015 * lw - 0.002 * lw * (nec - 2.5));
     } else {
       // Taureau adulte 2 ans : réf. Tab. 9.12 (non séparé dans Tab. 19.3)
@@ -373,7 +428,7 @@ export function calculateRequirementsLocal(
       caNeedG: round(0.06 * lw + 18 * adgKg, 1),
       pNeedG: round(0.045 * lw + 10 * adgKg, 1),
       intakeUnit: "UEB",
-      maxIntake: round(ciUeb, 2),
+      maxIntake: round(ciUeb * clim.intakeFactor, 2),
       minForagePctDm: 25,
       minCbPctDm: 12,
       minNdfPctDm: 24,
@@ -382,17 +437,21 @@ export function calculateRequirementsLocal(
       maxPdiGapGPerUf: 15,
       caPMin: 1.3,
       caPMax: 2.2,
+      maxEePctDm,
+      minForageNdfPctDm,
+      climateIntakeFactor: clim.intakeFactor,
+      climateMaintFactor: clim.maintFactor,
     };
   }
 
   // Caprin laitier — formules exactes INRA 2007/2010 (p. 322–327, Tab. 11.3 & 11.9) : en UEL !
   if (p.species === "goat") {
     const milk = Math.max(0, p.milkYieldL);
-    const uflMaint = Math.max(0.2, 0.79 + 0.01 * (lw - 60)) * p.activityFactor;
+    const uflMaint = Math.max(0.2, 0.79 + 0.01 * (lw - 60)) * p.activityFactor * clim.maintFactor;
     const uflMilk = milk * (0.4 + 0.0055 * (p.fatGL - 35) + 0.0033 * (p.proteinGL - 31));
     const pdiMaint = Math.max(15, 50 + 0.62 * (lw - 60));
     const pdiMilk = 45 * milk;
-    const ciUel = Math.max(0.5, 1.3 + 0.016 * (lw - 60) + 0.24 * milk);
+    const ciUel = Math.max(0.5, 1.3 + 0.016 * (lw - 60) + 0.24 * milk) * clim.intakeFactor;
     return {
       standard: "INRA",
       energyUnit: "UFL",
@@ -413,6 +472,10 @@ export function calculateRequirementsLocal(
       maxPdiGapGPerUf: 15,
       caPMin: 1.3,
       caPMax: 2.2,
+      maxEePctDm,
+      minForageNdfPctDm,
+      climateIntakeFactor: clim.intakeFactor,
+      climateMaintFactor: clim.maintFactor,
     };
   }
 
@@ -430,7 +493,7 @@ export function calculateRequirementsLocal(
     return {
       standard: "INRA",
       energyUnit: "UFV",
-      energyNeed: round(0.018 * lw + 0.2 * (adgG / 100), 2),
+      energyNeed: round(0.018 * lw * clim.maintFactor + 0.2 * (adgG / 100), 2),
       proteinPrimaryLabel: "PDIN",
       proteinPrimaryNeedG: round(1.56 * lw + 26.7 * (adgG / 100), 1),
       proteinSecondaryLabel: "PDIE",
@@ -438,7 +501,7 @@ export function calculateRequirementsLocal(
       caNeedG: round(0.08 * lw + 8 * adgKgSmall, 1),
       pNeedG: round(0.055 * lw + 4.5 * adgKgSmall, 1),
       intakeUnit: "UEM",
-      maxIntake: round(sheepCat.inraUeFactor * mw, 2),
+      maxIntake: round(sheepCat.inraUeFactor * mw * clim.intakeFactor, 2),
       minForagePctDm: 20,
       minCbPctDm: 10,
       minNdfPctDm: 22,
@@ -447,6 +510,10 @@ export function calculateRequirementsLocal(
       maxPdiGapGPerUf: 15,
       caPMin: 1.3,
       caPMax: 2.2,
+      maxEePctDm,
+      minForageNdfPctDm,
+      climateIntakeFactor: clim.intakeFactor,
+      climateMaintFactor: clim.maintFactor,
     };
   }
   // Brebis de réforme / Bélier — INRA 2018 p. 383 : BesUF_ent = 0,0345 × PV^0,75 (bélier ×1,10)
@@ -455,7 +522,7 @@ export function calculateRequirementsLocal(
     standard: "INRA",
     energyUnit: "UFL",
     energyNeed: round(
-      0.0345 * mw * p.activityFactor * ramMaintMult +
+      0.0345 * mw * p.activityFactor * ramMaintMult * clim.maintFactor +
         milk * (0.44 * (0.4 + 0.015 * p.fatGL)) +
         adgKgSmall * 2.2,
       2
@@ -467,7 +534,7 @@ export function calculateRequirementsLocal(
     caNeedG: round(0.08 * lw + milk * 3.8 + adgKgSmall * 8, 1),
     pNeedG: round(0.055 * lw + milk * 2.1 + adgKgSmall * 4.5, 1),
     intakeUnit: "UEM",
-    maxIntake: round(sheepCat.inraUeFactor * mw + 0.35 * milk, 2),
+    maxIntake: round((sheepCat.inraUeFactor * mw + 0.35 * milk) * clim.intakeFactor, 2),
     minForagePctDm: 30,
     minCbPctDm: 12,
     minNdfPctDm: 25,
@@ -476,6 +543,10 @@ export function calculateRequirementsLocal(
     maxPdiGapGPerUf: 15,
     caPMin: 1.3,
     caPMax: 2.2,
+    maxEePctDm,
+    minForageNdfPctDm,
+    climateIntakeFactor: clim.intakeFactor,
+    climateMaintFactor: clim.maintFactor,
   };
 }
 
@@ -512,8 +583,17 @@ const EXTENDED_NUTRIENTS_MAP: Record<
 
 export function getExtendedNutrients(ing: IngredientItem) {
   const def = EXTENDED_NUTRIENTS_MAP[ing.code] ?? {
-    eePct: 2.0, sugarsPct: 2.0, naG: 0.5, kG: 8.0, clG: 2.0, sG: 1.5,
+    eePct: ing.category === "forage" ? 2.0 : ing.category === "mineral_cmv" || ing.category === "urea_additive" ? 0 : 2.5,
+    sugarsPct: 2.0,
+    naG: 0.5,
+    kG: 8.0,
+    clG: 2.0,
+    sG: 1.5,
   };
+  const fallbackBpr =
+    ing.category === "mineral_cmv"
+      ? 0
+      : Math.round(ing.fednaPbG - ing.fednaPdiaG * 1.25 - Math.max(0, ing.pdieG - ing.fednaPdiaG) * 1.56);
   return {
     eePct: ing.eePct ?? def.eePct,
     sugarsPct: ing.sugarsPct ?? def.sugarsPct,
@@ -521,6 +601,17 @@ export function getExtendedNutrients(ing: IngredientItem) {
     kG: ing.kG ?? def.kG,
     clG: ing.clG ?? def.clG,
     sG: ing.sG ?? def.sG,
+    bprG: ing.bprG ?? fallbackBpr,
+    lysDiPctPdie:
+      ing.lysDiPctPdie ??
+      (ing.category === "mineral_cmv" || ing.category === "urea_additive"
+        ? 0
+        : ing.category === "forage"
+          ? 6.9
+          : 6.5),
+    metDiPctPdie:
+      ing.metDiPctPdie ??
+      (ing.category === "mineral_cmv" || ing.category === "urea_additive" ? 0 : 1.9),
   };
 }
 
@@ -549,6 +640,8 @@ export function evaluateRationLocal(
   let p2 = 0;
   let intake = 0;
   let forageDm = 0;
+  let concDm = 0;
+  let forageNdfSum = 0;
   let cbSum = 0;
   let ndfSum = 0;
   let adfSum = 0;
@@ -561,6 +654,9 @@ export function evaluateRationLocal(
   let kSum = 0;
   let clSum = 0;
   let sSum = 0;
+  let bprSum = 0;
+  let lysDiSupplyG = 0;
+  let metDiSupplyG = 0;
   let cost = 0;
 
   for (const ing of ingredients) {
@@ -580,7 +676,12 @@ export function evaluateRationLocal(
       p2 += dm * ing.pdieG;
     }
     intake += dm * effUe(ing, reqs.intakeUnit, substitutionRate);
-    if (ing.category === "forage") forageDm += dm;
+    if (ing.category === "forage") {
+      forageDm += dm;
+      forageNdfSum += dm * ing.ndfPct;
+    } else if (ing.category === "concentrate" || ing.category === "byproduct") {
+      concDm += dm;
+    }
     cbSum += dm * ing.crudeFiberPct;
     ndfSum += dm * ing.ndfPct;
     adfSum += dm * ing.adfPct;
@@ -594,6 +695,16 @@ export function evaluateRationLocal(
     kSum += dm * ext.kG;
     clSum += dm * ext.clG;
     sSum += dm * ext.sG;
+    bprSum += dm * ext.bprG;
+    if (ing.code === "AD3010") {
+      metDiSupplyG += dm * 850;
+    } else if (ing.code === "AD4010") {
+      lysDiSupplyG += dm * 800;
+    } else {
+      const pdiFeed = dm * ing.pdieG;
+      lysDiSupplyG += (pdiFeed * ext.lysDiPctPdie) / 100;
+      metDiSupplyG += (pdiFeed * ext.metDiPctPdie) / 100;
+    }
 
     lines.push({
       code: ing.code,
@@ -607,14 +718,41 @@ export function evaluateRationLocal(
   }
 
   const foragePct = totalDm > 0 ? (forageDm / totalDm) * 100 : 0;
+  const forageNdfPct = totalDm > 0 ? forageNdfSum / totalDm : 0;
   const cbPct = totalDm > 0 ? cbSum / totalDm : 0;
   const ndfPct = totalDm > 0 ? ndfSum / totalDm : 0;
   const adfPct = totalDm > 0 ? adfSum / totalDm : 0;
   const starchPct = totalDm > 0 ? starchSum / totalDm : 0;
   const caPRatio = p > 0 ? ca / p : null;
-  const pdiGap = reqs.standard === "INRA" && energy > 0 ? (p1 - p2) / energy : null;
   const eePctDm = totalDm > 0 ? eeSum / totalDm : 0;
   const sugarsPctDm = totalDm > 0 ? sugarsSum / totalDm : 0;
+  const bprGPerKgDm = totalDm > 0 ? bprSum / totalDm : 0;
+
+  // Passe 2 : Interactions digestives INRA 2018 (Eq. 3.4, 3.5, 3.9, 3.10 + compensation CH4 Eq. 3.12)
+  const energyRaw = energy;
+  let deltaDmoTotalPct = 0;
+  if (reqs.standard === "INRA" && profile.useInraInteractions !== false && totalDm > 0) {
+    const niPctLw = (totalDm / Math.max(20, profile.liveWeightKg)) * 100;
+    const pco = concDm / totalDm;
+    const deltaNi = -2.74 * (niPctLw - 2.0);
+    const smallRumFactor = profile.species === "sheep" || profile.species === "goat" ? 0.5 : 1.0;
+    const deltaCo = pco > 0.01 ? (-6.5 / (1 + Math.pow(0.35 / pco, 3))) * smallRumFactor : 0;
+    const deltaBpr =
+      bprGPerKgDm < 0
+        ? Math.max(-3.0, 0.06 * bprGPerKgDm)
+        : Math.min(2.0, 0.042 * bprGPerKgDm);
+    deltaDmoTotalPct = deltaNi + deltaCo + deltaBpr;
+    const kInteraction = Math.max(0.92, Math.min(1.03, 1.0 + (deltaDmoTotalPct / 72.0) * 0.5));
+    energy = energyRaw * kInteraction;
+  }
+
+  const pdiGap = reqs.standard === "INRA" && energy > 0 ? (p1 - p2) / energy : null;
+  const totalPdieG = ingredients.reduce(
+    (acc, ing) => acc + (dmByCode[ing.code] || 0) * ing.pdieG,
+    0
+  );
+  const lysDiPctPdie = totalPdieG > 0 ? (lysDiSupplyG / totalPdieG) * 100 : 0;
+  const metDiPctPdie = totalPdieG > 0 ? (metDiSupplyG / totalPdieG) * 100 : 0;
   // BACA / DCAD (mEq/kg MS) = (Na/0.023 + K/0.039) - (Cl/0.0355 + S/0.016)
   const dcadMeqKgDm =
     totalDm > 0
@@ -692,6 +830,42 @@ export function evaluateRationLocal(
       message: `Rapport Ca/P hors cible (${caPRatioDisp.toFixed(2)}, idéal ${reqs.caPMin}–${reqs.caPMax}).`,
     });
   }
+  const minFNdf = reqs.minForageNdfPctDm ?? 19;
+  if (totalDm > 0 && forageNdfPct < minFNdf) {
+    alerts.push({
+      level: "warning",
+      code: "LOW_FORAGE_NDF",
+      message: `NDF fourrager bas (${forageNdfPct.toFixed(1)}% MS < ${minFNdf}% : risque d'acidose subclinique SARA).`,
+    });
+  }
+  const maxEe = reqs.maxEePctDm ?? 5.5;
+  if (totalDm > 0 && eePctDm > maxEe) {
+    alerts.push({
+      level: eePctDm > maxEe + 1.0 ? "critical" : "warning",
+      code: "HIGH_FAT_EE",
+      message: `Matière grasse élevée (${eePctDm.toFixed(1)}% MS > ${maxEe}% : risque baisse du TB et perturbation ruminale).`,
+    });
+  }
+  if (reqs.standard === "INRA" && totalDm > 0 && bprGPerKgDm < -20) {
+    alerts.push({
+      level: "warning",
+      code: "BPR_DEFICIT",
+      message: `Déficit azoté ruminal (BPR ${round(bprGPerKgDm, 0)} g/kg MS < -20) : dégradation des fibres freinée.`,
+    });
+  }
+  if (
+    profile.species === "dairy_cattle" &&
+    profile.milkYieldL >= 28 &&
+    totalDm > 0 &&
+    totalPdieG > 0 &&
+    (lysDiPctPdie < 6.4 || metDiPctPdie < 1.95)
+  ) {
+    alerts.push({
+      level: "info",
+      code: "AA_LIMITING",
+      message: `Acides aminés limitants pour le TP : LysDI ${lysDiPctPdie.toFixed(1)}% (cible ≥ 6,8%) · MetDI ${metDiPctPdie.toFixed(1)}% (cible ≥ 2,1% PDIE).`,
+    });
+  }
 
   return {
     standard: reqs.standard,
@@ -703,6 +877,7 @@ export function evaluateRationLocal(
     proteinSecondarySupplyG: round(p2, 1),
     intakeEffective: round(intake, 2),
     foragePctDm: round(foragePct, 1),
+    forageNdfPctDm: round(forageNdfPct, 1),
     cbPctDm: round(cbPct, 1),
     ndfPctDm: round(ndfPct, 1),
     adfPctDm: round(adfPct, 1),
@@ -714,6 +889,13 @@ export function evaluateRationLocal(
     eePctDm: round(eePctDm, 1),
     sugarsPctDm: round(sugarsPctDm, 1),
     dcadMeqKgDm: round(dcadMeqKgDm, 0),
+    bprGPerKgDm: round(bprGPerKgDm, 0),
+    deltaDmoTotalPct: round(deltaDmoTotalPct, 1),
+    energyRawSupply: round(energyRaw, 2),
+    lysDiPctPdie: round(lysDiPctPdie, 2),
+    metDiPctPdie: round(metDiPctPdie, 2),
+    lysDiSupplyG: round(lysDiSupplyG, 1),
+    metDiSupplyG: round(metDiSupplyG, 1),
     milkRevenueHeadDay: milkRevenueHeadDay !== null ? round(milkRevenueHeadDay, 2) : null,
     iofcPerHeadDay: iofcPerHeadDay !== null ? round(iofcPerHeadDay, 2) : null,
     iofcPerBatchMonth: iofcPerBatchMonth !== null ? round(iofcPerBatchMonth, 0) : null,
@@ -824,6 +1006,14 @@ export function optimizeRationHeuristicLocal(
     if (reqs.standard === "INRA" && ev.cbPctDm < reqs.minCbPctDm) penalty += Math.pow(reqs.minCbPctDm - ev.cbPctDm, 2) * 2000;
     if (reqs.standard === "FEDNA" && ev.adfPctDm < reqs.minAdfPctDm) penalty += Math.pow(reqs.minAdfPctDm - ev.adfPctDm, 2) * 2000;
     if (ev.foragePctDm < reqs.minForagePctDm) penalty += Math.pow(reqs.minForagePctDm - ev.foragePctDm, 2) * 1200;
+    const minFNdf = reqs.minForageNdfPctDm ?? 19;
+    if ((ev.forageNdfPctDm ?? 20) < minFNdf) {
+      penalty += Math.pow(minFNdf - (ev.forageNdfPctDm ?? 20), 2) * 1400;
+    }
+    const maxEe = reqs.maxEePctDm ?? 5.5;
+    if (ev.eePctDm > maxEe) {
+      penalty += Math.pow(ev.eePctDm - maxEe, 2) * 2500;
+    }
     if (ev.pdiGapGPerUf !== null && Math.abs(ev.pdiGapGPerUf) > reqs.maxPdiGapGPerUf) {
       penalty += Math.pow(Math.abs(ev.pdiGapGPerUf) - reqs.maxPdiGapGPerUf, 2) * 80;
     }

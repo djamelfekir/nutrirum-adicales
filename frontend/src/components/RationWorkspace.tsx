@@ -35,6 +35,7 @@ import {
   AnimalCategory,
   AnimalProfile,
   ClientAccountRecord,
+  ClimateMode,
   ConstraintSetting,
   DairyBreed,
   IngredientCategory,
@@ -846,8 +847,10 @@ export function RationWorkspace() {
           requirements.maxIntake > 0
             ? (res.evaluation.intakeEffective / requirements.maxIntake) * 100
             : 0;
+        const solverTag = res.evaluation.solverMethod === "simplex_cbc" ? "Simplexe CBC" : "Optimiseur";
+        const diagNote = res.evaluation.solverDiagnostic ? ` — ⚠ ${res.evaluation.solverDiagnostic}` : "";
         flash(
-          `Ration optimisée (${effectiveStandard} / ${currency}) — CI : ${res.evaluation.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%).`
+          `Ration optimisée [${solverTag}] (${effectiveStandard} / ${currency}) — CI : ${res.evaluation.intakeEffective} / ${requirements.maxIntake} ${requirements.intakeUnit} (${ciPct.toFixed(1)}%)${diagNote}`
         );
         return;
       } catch (err) {
@@ -1734,6 +1737,8 @@ export function RationWorkspace() {
                 </div>
                 <div className="mt-1 text-[11px] text-slate-500">
                   Ca/P : {evaluation.caPRatio ?? "—"} · BACA : {evaluation.dcadMeqKgDm > 0 ? `+${evaluation.dcadMeqKgDm}` : evaluation.dcadMeqKgDm}
+                  {" · "}MG {formatNum(evaluation.eePctDm, 1)}%
+                  {evaluation.forageNdfPctDm !== undefined ? ` · NDFf ${formatNum(evaluation.forageNdfPctDm, 1)}%` : ""}
                 </div>
               </div>
             </div>
@@ -2356,6 +2361,33 @@ export function RationWorkspace() {
                       />
                     );
                   })()}
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-100 pt-2.5 text-[11px] tabular-nums text-slate-600">
+                  <span>NDF fourrager (cible ≥ {requirements.minForageNdfPctDm ?? 19}%)</span>
+                  <span className={`text-end font-bold ${(evaluation.forageNdfPctDm ?? 20) < (requirements.minForageNdfPctDm ?? 19) ? "text-amber-700" : "text-slate-800"}`}>
+                    {formatNum(evaluation.forageNdfPctDm ?? 0, 1, locale)}% MS
+                  </span>
+                  <span>MG / Lipides EE (max {requirements.maxEePctDm ?? 5.5}%)</span>
+                  <span className={`text-end font-bold ${evaluation.eePctDm > (requirements.maxEePctDm ?? 5.5) ? "text-red-700" : "text-slate-800"}`}>
+                    {formatNum(evaluation.eePctDm, 1, locale)}% MS
+                  </span>
+                  {effectiveStandard === "INRA" && (
+                    <>
+                      <span>BPR / ΔdMO INRA 2018</span>
+                      <span className="text-end font-bold text-slate-800">
+                        {(evaluation.bprGPerKgDm ?? 0) > 0 ? `+${evaluation.bprGPerKgDm}` : evaluation.bprGPerKgDm ?? 0} g · Δ {(evaluation.deltaDmoTotalPct ?? 0) > 0 ? `+${evaluation.deltaDmoTotalPct}` : evaluation.deltaDmoTotalPct ?? 0}%
+                      </span>
+                    </>
+                  )}
+                  {effectiveProfile.species === "dairy_cattle" && (evaluation.lysDiPctPdie ?? 0) > 0 && (
+                    <>
+                      <span>LysDI / MetDI (% PDIE)</span>
+                      <span className="text-end font-bold text-slate-800">
+                        {formatNum(evaluation.lysDiPctPdie ?? 0, 1, locale)}% / {formatNum(evaluation.metDiPctPdie ?? 0, 1, locale)}%
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -3062,6 +3094,50 @@ export function RationWorkspace() {
                       <option value="1.2">{t.housingPasture}</option>
                     </select>
                   </label>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {locale === "ar"
+                      ? "المناخ / الإجهاد الحراري (THI)"
+                      : locale === "es"
+                        ? "Clima / Estrés térmico (THI)"
+                        : locale === "en"
+                          ? "Climate / Heat stress (THI)"
+                          : "Climat / Stress thermique (THI)"}
+                    <select
+                      disabled={isFree}
+                      value={profile.climateMode ?? "normal"}
+                      onChange={(e) => setProfile({ ...profile, climateMode: e.target.value as ClimateMode })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal disabled:bg-slate-100"
+                    >
+                      <option value="normal">
+                        {locale === "ar" ? "عادي (< 26 °C)" : locale === "es" ? "Normal (< 26 °C)" : locale === "en" ? "Normal (< 26 °C)" : "Normal (< 26 °C)"}
+                      </option>
+                      <option value="heat_moderate">
+                        {locale === "ar" ? "حرارة متوسطة 26–32 °C (CI -8%, BACA +320)" : locale === "es" ? "Calor moderado 26–32 °C (CI -8%, BACA +320)" : locale === "en" ? "Moderate heat 26–32 °C (DMI -8%, DCAD +320)" : "Chaleur modérée 26–32 °C (CI -8%, BACA +320)"}
+                      </option>
+                      <option value="heat_severe">
+                        {locale === "ar" ? "حرارة شديدة > 32 °C (CI -15%, BACA +360)" : locale === "es" ? "Calor severo > 32 °C (CI -15%, BACA +360)" : locale === "en" ? "Severe heat > 32 °C (DMI -15%, DCAD +360)" : "Forte chaleur > 32 °C (CI -15%, BACA +360)"}
+                      </option>
+                    </select>
+                  </label>
+                  {effectiveStandard === "INRA" && (
+                    <label className="sm:col-span-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={profile.useInraInteractions !== false}
+                        onChange={(e) => setProfile({ ...profile, useInraInteractions: e.target.checked })}
+                        className="h-4 w-4 accent-brand-700"
+                      />
+                      <span>
+                        {locale === "ar"
+                          ? "تفعيل التفاعلات الهضمية INRA 2018 (NI × PCO × BPR)"
+                          : locale === "es"
+                            ? "Activar interacciones digestivas INRA 2018 (NI × PCO × BPR)"
+                            : locale === "en"
+                              ? "Enable INRA 2018 digestive interactions (NI × PCO × BPR)"
+                              : "Interactions digestives INRA 2018 Systali (NI × PCO × BPR)"}
+                      </span>
+                    </label>
+                  )}
                   <div className="sm:col-span-2 rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-2.5 text-[11px] text-brand-900">
                     <span className="font-bold">
                       {locale === "ar"
@@ -3075,6 +3151,16 @@ export function RationWorkspace() {
                     <span className="font-extrabold tabular-nums">
                       {formatNum(requirements.maxIntake, 2)} {requirements.intakeUnit}
                     </span>
+                    {(requirements.bcsEnergyDelta ?? 0) !== 0 && (
+                      <span className="ms-2 text-[10px] font-semibold text-emerald-800">
+                        · NEC ({(requirements.bcsEnergyDelta ?? 0) > 0 ? `+${requirements.bcsEnergyDelta}` : requirements.bcsEnergyDelta} {requirements.energyUnit})
+                      </span>
+                    )}
+                    {(requirements.climateIntakeFactor ?? 1) < 1 && (
+                      <span className="ms-2 text-[10px] font-semibold text-amber-800">
+                        · THI (CI ×{requirements.climateIntakeFactor})
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -3490,6 +3576,7 @@ export function RationWorkspace() {
             profile={effectiveProfile}
             requirements={requirements}
             evaluation={evaluation}
+            ingredients={ingredients}
             companyName={isFree ? "" : companyName}
             rationName={rationName}
             isFreeTrial={isFree}

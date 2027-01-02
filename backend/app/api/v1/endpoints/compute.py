@@ -569,7 +569,79 @@ def _optimize(
                 return float(ing.eePct)
             return 2.0 if ing.category == "forage" else (0.0 if ing.category in ("mineral_cmv", "urea_additive") else 2.5)
 
-        def _solve_lp(k_int: float) -> Optional[Dict[str, float]]:
+        def _ing_bpr(ing: IngredientPayload) -> float:
+            if ing.bprG is not None:
+                return float(ing.bprG)
+            if ing.category == "mineral_cmv":
+                return 0.0
+            return round(ing.fednaPbG - ing.fednaPdiaG * 1.25 - max(0.0, ing.pdieG - ing.fednaPdiaG) * 1.56)
+
+        def _linearized_energy(q_ref: Optional[Dict[str, float]]) -> Tuple[Dict[str, float], float]:
+            u_eff: Dict[str, float] = {}
+            for ing in active:
+                u_eff[ing.code] = (
+                    (ing.fednaEnlMcal if reqs["energyUnit"] == "ENl (Mcal)" else ing.fednaEmMcal)
+                    if reqs["standard"] == "FEDNA"
+                    else (ing.ufl if reqs["energyUnit"] == "UFL" else ing.ufv)
+                )
+            if q_ref is None or reqs["standard"] != "INRA" or not p.useInraInteractions:
+                return u_eff, 0.0
+
+            d0 = c0 = b0 = e0 = 0.0
+            for ing in active:
+                q_val = max(0.0, float(q_ref.get(ing.code, 0.0)))
+                if q_val <= 0:
+                    continue
+                dm = q_val * (ing.dmPct / 100.0)
+                d0 += dm
+                if ing.category in ("concentrate", "byproduct"):
+                    c0 += dm
+                b0 += dm * _ing_bpr(ing)
+                e0 += dm * u_eff[ing.code]
+            if d0 <= 1e-4 or e0 <= 1e-4:
+                return u_eff, 0.0
+
+            lw_safe = max(20.0, p.liveWeightKg)
+            ni0 = (d0 / lw_safe) * 100.0
+            pco0 = c0 / d0
+            bpr0 = b0 / d0
+            small_f = 0.5 if p.species in ("sheep", "goat") else 1.0
+            delta_ni = -2.74 * (ni0 - 2.0)
+            delta_co = (-6.5 / (1.0 + (0.35 / pco0) ** 3)) * small_f if pco0 > 0.01 else 0.0
+            delta_bpr = max(-3.0, 0.06 * bpr0) if bpr0 < 0 else min(2.0, 0.042 * bpr0)
+            k_raw = 1.0 + ((delta_ni + delta_co + delta_bpr) / 72.0) * 0.5
+            k0 = max(0.92, min(1.03, k_raw))
+
+            if 0.92 < k_raw < 1.03:
+                dk_dni = (0.5 / 72.0) * (-2.74)
+                if pco0 > 0.01:
+                    r3 = (0.35 / pco0) ** 3
+                    dk_dpco = (0.5 / 72.0) * small_f * (-6.5 * 3.0 * r3 / (pco0 * ((1.0 + r3) ** 2)))
+                else:
+                    dk_dpco = 0.0
+                if -50.0 < bpr0 < 0.0:
+                    dk_dbpr = (0.5 / 72.0) * 0.06
+                elif 0.0 <= bpr0 < 47.6:
+                    dk_dbpr = (0.5 / 72.0) * 0.042
+                else:
+                    dk_dbpr = 0.0
+            else:
+                dk_dni = dk_dpco = dk_dbpr = 0.0
+
+            out_u: Dict[str, float] = {}
+            for ing in active:
+                is_conc = 1.0 if ing.category in ("concentrate", "byproduct") else 0.0
+                bpr_i = _ing_bpr(ing)
+                dk_ddm_i = (
+                    dk_dni * (100.0 / lw_safe)
+                    + dk_dpco * ((is_conc - pco0) / d0)
+                    + dk_dbpr * ((bpr_i - bpr0) / d0)
+                )
+                out_u[ing.code] = k0 * u_eff[ing.code] + e0 * dk_ddm_i
+            c_const = -e0 * dk_dni * ni0
+            return out_u, c_const
+
+        def _solve_lp(u_eff: Dict[str, float], c_const: float) -> Optional[Dict[str, float]]:
             prob = pulp.LpProblem("NutriRum_LP", pulp.LpMinimize)
             x: Dict[str, Any] = {}
             for idx, ing in enumerate(active):
@@ -598,13 +670,7 @@ def _optimize(
             dm_tot = pulp.lpSum(dm_terms)
 
             en_expr = pulp.lpSum(
-                (ing.dmPct / 100.0)
-                * (
-                    (ing.fednaEnlMcal if reqs["energyUnit"] == "ENl (Mcal)" else ing.fednaEmMcal)
-                    if reqs["standard"] == "FEDNA"
-                    else (ing.ufl if reqs["energyUnit"] == "UFL" else ing.ufv)
-                )
-                * x[ing.code]
+                (ing.dmPct / 100.0) * u_eff[ing.code] * x[ing.code]
                 for ing in active
             )
             p1_expr = pulp.lpSum(
@@ -649,9 +715,9 @@ def _optimize(
                 + 300 * s_cap_hi
             )
 
-            # Contraintes linéaires exactes (style BRILL)
+            # Contraintes linéaires exactes (style BRILL + linéarisation Taylor INRA 2018)
             prob += in_expr - s_ci <= reqs["maxIntake"] * 0.9985
-            prob += en_expr * k_int + s_en >= reqs["energyNeed"]
+            prob += en_expr + c_const + s_en >= reqs["energyNeed"]
             prob += p1_expr + s_p1 >= reqs["proteinPrimaryNeedG"]
             prob += p2_expr + s_p2 >= reqs["proteinSecondaryNeedG"]
             if reqs["standard"] == "INRA":
@@ -671,7 +737,10 @@ def _optimize(
             prob += ca_expr + s_cap_lo >= (reqs["caPMin"] + 0.015) * ph_expr
             prob += ca_expr - s_cap_hi <= reqs["caPMax"] * ph_expr
 
-            solver = pulp.PULP_CBC_CMD(msg=False, timeLimit=5)
+            try:
+                solver = pulp.PULP_CBC_CMD(msg=False, timeLimit=5)
+            except TypeError:
+                solver = pulp.PULP_CBC_CMD(msg=False)
             status = prob.solve(solver)
             if pulp.LpStatus.get(status) not in ("Optimal", "Feasible"):
                 return None
@@ -682,20 +751,30 @@ def _optimize(
                 out[ing.code] = max(0.0, float(val)) if val is not None else 0.0
             return out
 
-        q_pass1 = _solve_lp(1.0)
-        if q_pass1 is None:
+        u1, c1 = _linearized_energy(None)
+        q_curr = _solve_lp(u1, c1)
+        if q_curr is None:
             return None
 
-        best_q = q_pass1
+        best_q = q_curr
         if reqs["standard"] == "INRA" and p.useInraInteractions:
-            ev1 = _evaluate(p, reqs, ings, q_pass1)
-            raw_e = ev1.get("energyRawSupply", 0.0)
-            if raw_e > 0:
-                k_int = max(0.92, min(1.03, ev1["energySupply"] / raw_e))
-                if abs(k_int - 1.0) > 0.003:
-                    q_pass2 = _solve_lp(k_int)
-                    if q_pass2 is not None:
-                        best_q = q_pass2
+            best_score = float("inf")
+            for _slp_iter in range(3):
+                u_lin, c_lin = _linearized_energy(q_curr)
+                q_next = _solve_lp(u_lin, c_lin)
+                if q_next is None:
+                    break
+                ev_n = _evaluate(p, reqs, ings, q_next)
+                # Pénalise tout déficit énergétique non linéaire résiduel pour choisir l'itéré le plus fiable
+                en_def = max(0.0, reqs["energyNeed"] - ev_n["energySupply"])
+                sc_n = ev_n["costPerHeadDay"] + en_def * 80_000.0
+                if sc_n < best_score:
+                    best_score = sc_n
+                    best_q = q_next
+                max_diff = max(abs(q_next.get(i.code, 0.0) - q_curr.get(i.code, 0.0)) for i in active)
+                q_curr = q_next
+                if max_diff < 0.02 and en_def <= 0.02:
+                    break
 
         for k in list(best_q.keys()):
             best_q[k] = _r(best_q[k], 2)

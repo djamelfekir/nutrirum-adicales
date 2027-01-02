@@ -709,6 +709,23 @@ export function RationWorkspace() {
     [effectiveProfile, requirements, visibleIngredients, effectiveQuantities]
   );
 
+  const rationEnergyTotals = useMemo(() => {
+    let ufl = 0;
+    let ufv = 0;
+    let enl = 0;
+    let em = 0;
+    for (const ing of visibleIngredients) {
+      const qty = Math.max(0, effectiveQuantities[ing.code] ?? 0);
+      if (qty <= 0) continue;
+      const dm = asFedToDm(qty, ing.dmPct);
+      ufl += dm * ing.ufl;
+      ufv += dm * ing.ufv;
+      enl += dm * ing.fednaEnlMcal;
+      em += dm * ing.fednaEmMcal;
+    }
+    return { ufl, ufv, enl, em };
+  }, [visibleIngredients, effectiveQuantities]);
+
   const pendingCount = useMemo(
     () => ingredients.filter((i) => i.verificationStatus === "pending").length,
     [ingredients]
@@ -1897,6 +1914,7 @@ export function RationWorkspace() {
                             <th className="px-3 py-2.5 text-end font-semibold">{t.colAsFed}</th>
                             <th className="px-2 py-2.5 text-end font-semibold">{t.colDmKg}</th>
                             <th className="hidden px-3 py-2.5 text-end font-semibold sm:table-cell">{t.colCostDay}</th>
+                            <th className="bg-sky-50 px-2 py-2.5 text-end font-bold text-sky-900">BACA</th>
                           </>
                         ) : (
                           <>
@@ -1921,8 +1939,8 @@ export function RationWorkspace() {
                               </>
                             ) : (
                               <>
-                                <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">UFL</th>
-                                <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">UFV</th>
+                                <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">ENl</th>
+                                <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">EM</th>
                                 <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">PB</th>
                                 <th className="bg-amber-50 px-2 py-2.5 text-end font-bold text-amber-900">PDIA</th>
                                 <th className="px-2 py-2.5 text-end font-bold">NDF</th>
@@ -1930,6 +1948,7 @@ export function RationWorkspace() {
                                 <th className="px-2 py-2.5 text-end font-bold">Amid.%</th>
                                 <th className="px-2 py-2.5 text-end font-bold">Ca g</th>
                                 <th className="px-2 py-2.5 text-end font-bold">P g</th>
+                                <th className="bg-sky-50 px-2 py-2.5 text-end font-bold text-sky-900">BACA</th>
                               </>
                             )}
                           </>
@@ -1996,6 +2015,18 @@ export function RationWorkspace() {
                                 <td className="hidden px-3 py-2 text-end tabular-nums text-slate-600 sm:table-cell">
                                   {formatDA(qty * ing.priceDzdKg, 1, locale)}
                                 </td>
+                                {(() => {
+                                  const baca = computeBacaMeq(ing);
+                                  return (
+                                    <td
+                                      className={`bg-sky-50/40 px-2 py-2 text-end font-bold tabular-nums ${
+                                        baca > 0 ? "text-emerald-700" : baca < 0 ? "text-rose-700" : "text-slate-500"
+                                      }`}
+                                    >
+                                      {baca > 0 ? `+${baca}` : baca}
+                                    </td>
+                                  );
+                                })()}
                               </>
                             ) : (
                               <>
@@ -2072,8 +2103,8 @@ export function RationWorkspace() {
                                   </>
                                 ) : (
                                   <>
-                                    <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.ufl.toFixed(2)}</td>
-                                    <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.ufv.toFixed(2)}</td>
+                                    <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.fednaEnlMcal.toFixed(2)}</td>
+                                    <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.fednaEmMcal.toFixed(2)}</td>
                                     <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.fednaPbG}</td>
                                     <td className="bg-amber-50/40 px-2 py-2 text-end tabular-nums">{ing.fednaPdiaG}</td>
                                     <td className="px-2 py-2 text-end tabular-nums">{ing.ndfPct}</td>
@@ -2081,6 +2112,18 @@ export function RationWorkspace() {
                                     <td className="px-2 py-2 text-end tabular-nums">{ing.starchPct}%</td>
                                     <td className="px-2 py-2 text-end tabular-nums">{ing.caG}</td>
                                     <td className="px-2 py-2 text-end tabular-nums">{ing.pG}</td>
+                                    {(() => {
+                                      const baca = computeBacaMeq(ing);
+                                      return (
+                                        <td
+                                          className={`bg-sky-50/40 px-2 py-2 text-end font-bold tabular-nums ${
+                                            baca > 0 ? "text-emerald-700" : baca < 0 ? "text-rose-700" : "text-slate-500"
+                                          }`}
+                                        >
+                                          {baca > 0 ? `+${baca}` : baca}
+                                        </td>
+                                      );
+                                    })()}
                                   </>
                                 )}
                               </>
@@ -2089,6 +2132,152 @@ export function RationWorkspace() {
                         );
                       })}
                     </tbody>
+                    <tfoot className="border-t-2 border-slate-300 bg-slate-100/90 font-bold text-slate-900">
+                      <tr>
+                        <td className="sticky start-0 z-10 bg-slate-100 px-3 py-2.5">
+                          <div className="text-xs font-extrabold uppercase tracking-wide text-slate-900">
+                            {locale === "ar"
+                              ? "مجموع العليقة"
+                              : locale === "es"
+                                ? "TOTAL RACIÓN"
+                                : "TOTAL RATION"}
+                          </div>
+                          <div className="text-[10px] font-medium text-slate-500">
+                            {formatNum(evaluation.totalDmKg, 2, locale)} kg MS
+                          </div>
+                        </td>
+                        <td className="hidden px-2 py-2.5 text-right tabular-nums text-slate-700 sm:table-cell">
+                          {evaluation.totalAsFedKg > 0
+                            ? `${formatNum((evaluation.totalDmKg / evaluation.totalAsFedKg) * 100, 1, locale)}%`
+                            : "—"}
+                        </td>
+                        <td className="px-2 py-2.5 text-end tabular-nums text-slate-700">
+                          {formatDA(evaluation.costPerHeadDay, 0, locale)}
+                        </td>
+                        {mode === "manual" ? (
+                          <>
+                            <td className="px-3 py-2.5 text-end tabular-nums text-brand-800">
+                              {formatNum(evaluation.totalAsFedKg, 2, locale)} {unitKg(locale)}
+                            </td>
+                            <td className="px-2 py-2.5 text-end tabular-nums text-slate-800">
+                              {formatNum(evaluation.totalDmKg, 2, locale)}
+                            </td>
+                            <td className="hidden px-3 py-2.5 text-end tabular-nums text-slate-800 sm:table-cell">
+                              {formatDA(evaluation.costPerHeadDay, 1, locale)}
+                            </td>
+                            <td
+                              className={`bg-sky-50 px-2 py-2.5 text-end font-extrabold tabular-nums ${
+                                evaluation.dcadMeqKgDm > 0
+                                  ? "text-emerald-700"
+                                  : evaluation.dcadMeqKgDm < 0
+                                    ? "text-rose-700"
+                                    : "text-slate-600"
+                              }`}
+                            >
+                              {evaluation.dcadMeqKgDm > 0 ? `+${evaluation.dcadMeqKgDm}` : evaluation.dcadMeqKgDm}
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="px-2 py-2.5 text-center text-slate-400">—</td>
+                            <td className="px-2 py-2.5 text-end text-slate-400">—</td>
+                            <td className="px-2 py-2.5 text-end text-slate-400">—</td>
+                            <td className="px-2 py-2.5 text-end font-extrabold tabular-nums text-brand-800">
+                              {formatNum(evaluation.totalAsFedKg, 2, locale)} {unitKg(locale)}
+                            </td>
+                            <td className="px-2 py-2.5 text-end font-extrabold tabular-nums text-brand-800">
+                              {evaluation.totalAsFedKg > 0 ? `${formatNum(100, 1, locale)}%` : "0%"}
+                            </td>
+                            {effectiveStandard === "INRA" ? (
+                              <>
+                                <td className="bg-emerald-50 px-2 py-2.5 text-end tabular-nums text-emerald-950">
+                                  {rationEnergyTotals.ufl.toFixed(2)}
+                                </td>
+                                <td className="bg-emerald-50 px-2 py-2.5 text-end tabular-nums text-emerald-950">
+                                  {rationEnergyTotals.ufv.toFixed(2)}
+                                </td>
+                                <td className="bg-emerald-50 px-2 py-2.5 text-end tabular-nums text-emerald-950">
+                                  {formatNum(evaluation.proteinPrimarySupplyG, 0, locale)}
+                                </td>
+                                <td className="bg-emerald-50 px-2 py-2.5 text-end tabular-nums text-emerald-950">
+                                  {formatNum(evaluation.proteinSecondarySupplyG, 0, locale)}
+                                </td>
+                                <td className="bg-emerald-50 px-2 py-2.5 text-end tabular-nums text-emerald-950">
+                                  {formatNum(evaluation.cbPctDm, 1, locale)}%
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.ndfPctDm, 1, locale)}
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.adfPctDm, 1, locale)}
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.starchPctDm, 1, locale)}%
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.caSupplyG, 1, locale)}
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.pSupplyG, 1, locale)}
+                                </td>
+                                <td
+                                  className={`bg-sky-50 px-2 py-2.5 text-end font-extrabold tabular-nums ${
+                                    evaluation.dcadMeqKgDm > 0
+                                      ? "text-emerald-700"
+                                      : evaluation.dcadMeqKgDm < 0
+                                        ? "text-rose-700"
+                                        : "text-slate-600"
+                                  }`}
+                                >
+                                  {evaluation.dcadMeqKgDm > 0 ? `+${evaluation.dcadMeqKgDm}` : evaluation.dcadMeqKgDm}
+                                </td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="bg-amber-50 px-2 py-2.5 text-end tabular-nums text-amber-950">
+                                  {rationEnergyTotals.enl.toFixed(2)}
+                                </td>
+                                <td className="bg-amber-50 px-2 py-2.5 text-end tabular-nums text-amber-950">
+                                  {rationEnergyTotals.em.toFixed(2)}
+                                </td>
+                                <td className="bg-amber-50 px-2 py-2.5 text-end tabular-nums text-amber-950">
+                                  {formatNum(evaluation.proteinPrimarySupplyG, 0, locale)}
+                                </td>
+                                <td className="bg-amber-50 px-2 py-2.5 text-end tabular-nums text-amber-950">
+                                  {formatNum(evaluation.proteinSecondarySupplyG, 0, locale)}
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.ndfPctDm, 1, locale)}
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.adfPctDm, 1, locale)}
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.starchPctDm, 1, locale)}%
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.caSupplyG, 1, locale)}
+                                </td>
+                                <td className="px-2 py-2.5 text-end tabular-nums">
+                                  {formatNum(evaluation.pSupplyG, 1, locale)}
+                                </td>
+                                <td
+                                  className={`bg-sky-50 px-2 py-2.5 text-end font-extrabold tabular-nums ${
+                                    evaluation.dcadMeqKgDm > 0
+                                      ? "text-emerald-700"
+                                      : evaluation.dcadMeqKgDm < 0
+                                        ? "text-rose-700"
+                                        : "text-slate-600"
+                                  }`}
+                                >
+                                  {evaluation.dcadMeqKgDm > 0 ? `+${evaluation.dcadMeqKgDm}` : evaluation.dcadMeqKgDm}
+                                </td>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
 

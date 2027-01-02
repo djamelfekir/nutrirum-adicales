@@ -43,7 +43,7 @@ export const STANDARD_INCORPORATION_LIMITS: Record<
     LUZ_DESH: { min: 0, max: 4, source: "INRA 2018 — luzerne déshydratée" },
     DZ_BERSIM: { min: 0, max: 25, source: "INRA Méditerranée — bersim vert (14% MS)" },
     // Coproduits & fibres digestibles
-    SON_BLE: { min: 0, max: 3.5, source: "INRA — max 2–3 kg MS (Ca/P & lest)" },
+    SON_BLE: { min: 0, max: 3.0, source: "INRA — max 2,5–3 kg bruts (Ca/P & lest)" },
     DRECHES: { min: 0, max: 4.5, source: "INRA — max 3–4 kg MS (drêches déshydratées)" },
     DZ_DRECHES_HUM: { min: 0, max: 15, source: "INRA — max 15 kg brut/j (drêches humides)" },
     CS0120: { min: 0, max: 5, source: "INRA — pulpe de betterave (3–5 kg MS)" },
@@ -105,7 +105,7 @@ export const STANDARD_INCORPORATION_LIMITS: Record<
     LUZ_DESH: { min: 0, max: 4.5, source: "FEDNA — alfalfa deshidratada" },
     DZ_BERSIM: { min: 0, max: 22, source: "FEDNA — forraje verde leguminosa" },
     // Coproduits & fibres digestibles
-    SON_BLE: { min: 0, max: 4.5, source: "FEDNA — salvado de trigo (20–25% pienso)" },
+    SON_BLE: { min: 0, max: 3.5, source: "FEDNA — salvado de trigo (15–20% pienso, limite P)" },
     DRECHES: { min: 0, max: 4.0, source: "FEDNA — bagazo de cerveza desh." },
     DZ_DRECHES_HUM: { min: 0, max: 14, source: "FEDNA — bagazo fresco (5–15 kg/j)" },
     CS0120: { min: 0, max: 4.5, source: "FEDNA — pulpa de remolacha (~20% MS max)" },

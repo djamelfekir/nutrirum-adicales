@@ -5,6 +5,7 @@ import { Check, Search, Star, X } from "lucide-react";
 import { IngredientCategory, IngredientItem, NutritionStandard } from "@/lib/types";
 import { Locale } from "@/lib/i18n";
 import { formatDA } from "@/lib/format";
+import { computeBacaMeq } from "@/lib/inra-local";
 
 const CAT_LABELS: Record<Locale, Record<"all" | IngredientCategory, string>> = {
   fr: {
@@ -243,6 +244,14 @@ export function IngredientPickerModal({
                             ENl {ing.fednaEnlMcal.toFixed(2)} · PB {ing.fednaPbG}
                           </span>
                         )}
+                        {(() => {
+                          const baca = computeBacaMeq(ing);
+                          return (
+                            <span className={baca > 0 ? "font-semibold text-emerald-700" : baca < 0 ? "font-semibold text-rose-700" : ""}>
+                              BACA {baca > 0 ? `+${baca}` : baca}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
                   </button>

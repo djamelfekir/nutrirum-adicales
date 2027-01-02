@@ -182,7 +182,7 @@ export function calculateRequirementsLocal(
       const enlPerL = 0.3512 + 0.0962 * (p.fatGL / 10); // ~0.72 Mcal/L à 38 g/L TB
       const enlProd = p.lactationStage === "dry" ? 2.7 : milk * enlPerL;
       const pbNeed = p.lactationStage === "dry" ? 1350 : 5.6 * mw + milk * (1.8 + 0.025 * p.proteinGL) * 32;
-      const pdiaNeed = p.lactationStage === "dry" ? 420 : 2.1 * mw + milk * 24;
+      const pdiaNeed = p.lactationStage === "dry" ? 420 : 1.5 * mw + milk * 18;
       const stageFactor = p.lactationStage === "early" ? 0.85 : p.lactationStage === "late" ? 1.02 : 1.0;
       const parityFactor = p.parityMultiparous ? 1.0 : 0.92;
       const fcm4 = milk * (0.4 + 0.015 * p.fatGL); // Lait corrigé à 4 % MG (NRC 2001 / FEDNA)
@@ -684,11 +684,12 @@ export function evaluateRationLocal(
       message: `Déséquilibre PDIN/PDIE (${pdiGap > 0 ? "+" : ""}${pdiGap.toFixed(1)} g/${reqs.energyUnit}) : ${pdiGap > 0 ? "excès PDIN (perte azotée)" : "excès PDIE"}.`,
     });
   }
-  if (caPRatio !== null && (caPRatio < reqs.caPMin || caPRatio > reqs.caPMax)) {
+  const caPRatioDisp = caPRatio !== null ? round(caPRatio, 2) : null;
+  if (caPRatioDisp !== null && (caPRatioDisp < reqs.caPMin || caPRatioDisp > reqs.caPMax)) {
     alerts.push({
       level: "warning",
       code: "CA_P_RATIO",
-      message: `Rapport Ca/P hors cible (${caPRatio.toFixed(2)}, idéal ${reqs.caPMin}–${reqs.caPMax}).`,
+      message: `Rapport Ca/P hors cible (${caPRatioDisp.toFixed(2)}, idéal ${reqs.caPMin}–${reqs.caPMax}).`,
     });
   }
 
@@ -817,8 +818,8 @@ export function optimizeRationHeuristicLocal(
     if (ev.proteinSecondarySupplyG < reqs.proteinSecondaryNeedG) {
       penalty += Math.pow((reqs.proteinSecondaryNeedG - ev.proteinSecondarySupplyG) / 100, 2) * 4000;
     }
-    if (ev.caSupplyG < reqs.caNeedG) penalty += Math.pow((reqs.caNeedG - ev.caSupplyG) / 20, 2) * 1500;
-    if (ev.pSupplyG < reqs.pNeedG) penalty += Math.pow((reqs.pNeedG - ev.pSupplyG) / 20, 2) * 1500;
+    if (ev.caSupplyG < reqs.caNeedG) penalty += Math.pow((reqs.caNeedG - ev.caSupplyG) / 20, 2) * 5000;
+    if (ev.pSupplyG < reqs.pNeedG) penalty += Math.pow((reqs.pNeedG - ev.pSupplyG) / 20, 2) * 5000;
     if (ev.starchPctDm > reqs.maxStarchPctDm) penalty += Math.pow(ev.starchPctDm - reqs.maxStarchPctDm, 2) * 2000;
     if (reqs.standard === "INRA" && ev.cbPctDm < reqs.minCbPctDm) penalty += Math.pow(reqs.minCbPctDm - ev.cbPctDm, 2) * 2000;
     if (reqs.standard === "FEDNA" && ev.adfPctDm < reqs.minAdfPctDm) penalty += Math.pow(reqs.minAdfPctDm - ev.adfPctDm, 2) * 2000;
@@ -827,8 +828,9 @@ export function optimizeRationHeuristicLocal(
       penalty += Math.pow(Math.abs(ev.pdiGapGPerUf) - reqs.maxPdiGapGPerUf, 2) * 80;
     }
     if (ev.caPRatio !== null) {
-      if (ev.caPRatio < reqs.caPMin) penalty += Math.pow((reqs.caPMin - ev.caPRatio) * 10, 2) * 300;
-      if (ev.caPRatio > reqs.caPMax) penalty += Math.pow((ev.caPRatio - reqs.caPMax) * 10, 2) * 300;
+      const caPMinSafe = reqs.caPMin + 0.015;
+      if (ev.caPRatio < caPMinSafe) penalty += Math.pow((caPMinSafe - ev.caPRatio) * 10, 2) * 1200;
+      if (ev.caPRatio > reqs.caPMax) penalty += Math.pow((ev.caPRatio - reqs.caPMax) * 10, 2) * 1200;
     }
     return ev.costPerHeadDay + penalty;
   };
@@ -840,7 +842,7 @@ export function optimizeRationHeuristicLocal(
     reduceToIntakeCap(q, false);
 
     let bestScore = objective(q);
-    const steps = [2.0, 1.0, 0.5, 0.25, 0.1, 0.05];
+    const steps = [2.0, 1.0, 0.5, 0.25, 0.1, 0.05, 0.02];
     for (const baseStep of steps) {
       for (let iter = 0; iter < 3; iter++) {
         // 1) Descente de coordonnées (1 ingrédient)

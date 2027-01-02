@@ -92,32 +92,29 @@ def _calc_requirements(p: ProfilePayload, standard: Literal["INRA", "FEDNA"]) ->
     if standard == "FEDNA":
         if p.species == "dairy_cattle":
             enl_maint = 0.08 * mw * p.activityFactor
-            if p.lactationStage == "dry":
-                enl_prod = 3.2
-                pb = 3.3 * mw + 600.0
-                pdia = 1.6 * mw + 220.0
-                ca = 0.06 * lw + 20.0
-                ph = 0.045 * lw + 10.0
-                max_dm = max(6.0, 0.0185 * lw)
-            else:
-                milk = p.milkYieldL
-                enl_per_l = 0.36 + 0.0096 * p.fatGL
-                enl_prod = milk * enl_per_l
-                pb = 3.3 * mw + milk * (1.85 * p.proteinGL + 25.0)
-                pdia = 1.6 * mw + milk * (0.9 * p.proteinGL)
-                ca = 0.06 * lw + milk * 3.5
-                ph = 0.045 * lw + milk * 1.8
-                max_dm = max(8.0, 0.02 * lw + 0.35 * milk)
-                if p.lactationStage == "early":
-                    max_dm *= 0.88
+            milk = 0.0 if p.lactationStage == "dry" else max(0.0, p.milkYieldL)
+            enl_per_l = 0.3512 + 0.0962 * (p.fatGL / 10.0)
+            enl_prod = 2.7 if p.lactationStage == "dry" else milk * enl_per_l
+            pb = 1350.0 if p.lactationStage == "dry" else 5.6 * mw + milk * (1.8 + 0.025 * p.proteinGL) * 32.0
+            pdia = 420.0 if p.lactationStage == "dry" else 1.5 * mw + milk * 18.0
+            stage_factor = 0.85 if p.lactationStage == "early" else (1.02 if p.lactationStage == "late" else 1.0)
+            parity_factor = 1.0 if p.parityMultiparous else 0.92
+            fcm4 = milk * (0.4 + 0.015 * p.fatGL)
+            max_dm = (
+                0.02 * lw * (1.0 if p.parityMultiparous else 0.95)
+                if p.lactationStage == "dry"
+                else (0.372 * fcm4 + 0.0968 * mw) * stage_factor * parity_factor
+            )
+            ca = 0.06 * lw + (20.0 if p.lactationStage == "dry" else milk * 3.5)
+            ph = 0.045 * lw + (10.0 if p.lactationStage == "dry" else milk * 1.8)
             return {
                 "standard": "FEDNA", "energyUnit": "ENl (Mcal)", "energyNeed": _r(enl_maint + enl_prod, 2),
                 "proteinPrimaryLabel": "PB", "proteinPrimaryNeedG": _r(pb, 0),
                 "proteinSecondaryLabel": "PDIA", "proteinSecondaryNeedG": _r(pdia, 0),
                 "caNeedG": _r(ca, 1), "pNeedG": _r(ph, 1),
-                "intakeUnit": "kg MS", "maxIntake": _r(max_dm, 2),
-                "minForagePctDm": 42.0, "minCbPctDm": 15.0, "minNdfPctDm": 30.0, "minAdfPctDm": 19.0,
-                "maxStarchPctDm": 26.0, "maxPdiGapGPerUf": 999.0, "caPMin": 1.3, "caPMax": 2.3,
+                "intakeUnit": "kg MS", "maxIntake": _r(max_dm, 1),
+                "minForagePctDm": 45.0, "minCbPctDm": 15.0, "minNdfPctDm": 28.0, "minAdfPctDm": 18.0,
+                "maxStarchPctDm": 26.0, "maxPdiGapGPerUf": 999.0, "caPMin": 1.3, "caPMax": 2.2,
             }
         if p.species == "beef_cattle":
             adg = p.targetAdgG / 1000.0
@@ -354,8 +351,9 @@ def _evaluate(
         alerts.append({"level": "warning", "code": "LOW_NDF", "message": f"NDF bas ({ndf_pct:.1f}% MS < {reqs['minNdfPctDm']}%)."})
     if pdi_gap is not None and abs(pdi_gap) > reqs["maxPdiGapGPerUf"]:
         alerts.append({"level": "warning", "code": "PDI_IMBALANCE", "message": f"Déséquilibre PDIN/PDIE ({pdi_gap:+.1f} g/{reqs['energyUnit']})."})
-    if ca_p is not None and (ca_p < reqs["caPMin"] or ca_p > reqs["caPMax"]):
-        alerts.append({"level": "warning", "code": "CA_P_RATIO", "message": f"Rapport Ca/P hors cible ({ca_p:.2f}, idéal {reqs['caPMin']}–{reqs['caPMax']})."})
+    ca_p_disp = _r(ca_p, 2) if ca_p is not None else None
+    if ca_p_disp is not None and (ca_p_disp < reqs["caPMin"] or ca_p_disp > reqs["caPMax"]):
+        alerts.append({"level": "warning", "code": "CA_P_RATIO", "message": f"Rapport Ca/P hors cible ({ca_p_disp:.2f}, idéal {reqs['caPMin']}–{reqs['caPMax']})."})
 
     return {
         "totalAsFedKg": _r(total_as_fed, 2), "totalDmKg": _r(total_dm, 2),
@@ -453,9 +451,9 @@ def _optimize(
         if ev["proteinSecondarySupplyG"] < reqs["proteinSecondaryNeedG"]:
             pen += (((reqs["proteinSecondaryNeedG"] - ev["proteinSecondarySupplyG"]) / 100.0) ** 2) * 4000
         if ev["caSupplyG"] < reqs["caNeedG"]:
-            pen += (((reqs["caNeedG"] - ev["caSupplyG"]) / 20.0) ** 2) * 1500
+            pen += (((reqs["caNeedG"] - ev["caSupplyG"]) / 20.0) ** 2) * 5000
         if ev["pSupplyG"] < reqs["pNeedG"]:
-            pen += (((reqs["pNeedG"] - ev["pSupplyG"]) / 20.0) ** 2) * 1500
+            pen += (((reqs["pNeedG"] - ev["pSupplyG"]) / 20.0) ** 2) * 5000
         if ev["starchPctDm"] > reqs["maxStarchPctDm"]:
             pen += ((ev["starchPctDm"] - reqs["maxStarchPctDm"]) ** 2) * 2000
         if reqs["standard"] == "INRA" and ev["cbPctDm"] < reqs["minCbPctDm"]:
@@ -467,17 +465,18 @@ def _optimize(
         if ev["pdiGapGPerUf"] is not None and abs(ev["pdiGapGPerUf"]) > reqs["maxPdiGapGPerUf"]:
             pen += ((abs(ev["pdiGapGPerUf"]) - reqs["maxPdiGapGPerUf"]) ** 2) * 80
         if ev["caPRatio"] is not None:
-            if ev["caPRatio"] < reqs["caPMin"]:
-                pen += (((reqs["caPMin"] - ev["caPRatio"]) * 10.0) ** 2) * 300
+            ca_p_min_safe = reqs["caPMin"] + 0.015
+            if ev["caPRatio"] < ca_p_min_safe:
+                pen += (((ca_p_min_safe - ev["caPRatio"]) * 10.0) ** 2) * 1200
             if ev["caPRatio"] > reqs["caPMax"]:
-                pen += (((ev["caPRatio"] - reqs["caPMax"]) * 10.0) ** 2) * 300
+                pen += (((ev["caPRatio"] - reqs["caPMax"]) * 10.0) ** 2) * 1200
         return ev["costPerHeadDay"] + pen
 
     def run_search(seed: Dict[str, float]):
         q = {i.code: (clamp(i, seed.get(i.code, 0.0)) if i.code in active_codes else 0.0) for i in ings}
         reduce_cap(q, False)
         best = objective(q)
-        for step in (2.0, 1.0, 0.5, 0.25, 0.1, 0.05):
+        for step in (2.0, 1.0, 0.5, 0.25, 0.1, 0.05, 0.02):
             for _ in range(3):
                 for ing in active:
                     s = step * 0.05 if ing.category in ("mineral_cmv", "urea_additive") else step

@@ -864,7 +864,10 @@ export function RationWorkspace() {
           requirements.maxIntake > 0
             ? (res.evaluation.intakeEffective / requirements.maxIntake) * 100
             : 0;
-        const solverTag = res.evaluation.solverMethod === "simplex_cbc" ? "Simplexe CBC — Serveur" : "Serveur";
+        const solverTag =
+          res.evaluation.solverMethod === "simplex_cbc"
+            ? "Simplexe CBC — Serveur"
+            : "Serveur (Heuristique)";
         const diagNote = res.evaluation.solverDiagnostic ? ` — ⚠ ${res.evaluation.solverDiagnostic}` : "";
         setLastSolverSource("server_simplex");
         setLastSolverError(null);

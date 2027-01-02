@@ -570,23 +570,22 @@ def _optimize(
         except Exception:
             _lp_params = set()
 
-        def _make_var(vname: str, lo: float = 0.0, hi: Optional[float] = None):
+        def _make_var(prob_obj: Any, vname: str, lo: float = 0.0, hi: Optional[float] = None):
+            if hasattr(prob_obj, "add_variable"):
+                kw: Dict[str, Any] = {"lowBound": lo, "cat": "Continuous"}
+                if hi is not None:
+                    kw["upBound"] = hi
+                try:
+                    return prob_obj.add_variable(vname, **kw)
+                except TypeError:
+                    return prob_obj.add_variable(vname, lo, hi, "Continuous")
             if "lowBound" in _lp_params:
                 return pulp.LpVariable(vname, lowBound=lo, upBound=hi, cat="Continuous")
             if "low_bound" in _lp_params:
                 return pulp.LpVariable(vname, low_bound=lo, up_bound=hi, cat="Continuous")
             if "lowbound" in _lp_params:
                 return pulp.LpVariable(vname, lowbound=lo, upbound=hi, cat="Continuous")
-            try:
-                return pulp.LpVariable(vname, lo, hi, "Continuous")
-            except TypeError:
-                v = pulp.LpVariable(vname)
-                if hasattr(v, "bounds"):
-                    v.bounds(lo, hi)
-                else:
-                    v.lowBound = lo
-                    v.upBound = hi
-                return v
+            return pulp.LpVariable(vname, lo, hi, "Continuous")
 
         def _ing_ee(ing: IngredientPayload) -> float:
             if ing.eePct is not None:
@@ -670,25 +669,25 @@ def _optimize(
             x: Dict[str, Any] = {}
             for idx, ing in enumerate(active):
                 lo, hi = bounds(ing)
-                x[ing.code] = _make_var(f"x_{idx}", lo=lo, hi=hi)
+                x[ing.code] = _make_var(prob, f"x_{idx}", lo=lo, hi=hi)
 
-            s_ci = _make_var("s_ci", lo=0.0)
-            s_en = _make_var("s_en", lo=0.0)
-            s_p1 = _make_var("s_p1", lo=0.0)
-            s_p2 = _make_var("s_p2", lo=0.0)
-            s_pdi_pos = _make_var("s_pdi_pos", lo=0.0)
-            s_pdi_neg = _make_var("s_pdi_neg", lo=0.0)
-            s_for = _make_var("s_for", lo=0.0)
-            s_fndf = _make_var("s_fndf", lo=0.0)
-            s_cb = _make_var("s_cb", lo=0.0)
-            s_adf = _make_var("s_adf", lo=0.0)
-            s_ndf = _make_var("s_ndf", lo=0.0)
-            s_starch = _make_var("s_starch", lo=0.0)
-            s_ee = _make_var("s_ee", lo=0.0)
-            s_ca = _make_var("s_ca", lo=0.0)
-            s_ph = _make_var("s_ph", lo=0.0)
-            s_cap_lo = _make_var("s_cap_lo", lo=0.0)
-            s_cap_hi = _make_var("s_cap_hi", lo=0.0)
+            s_ci = _make_var(prob, "s_ci", lo=0.0)
+            s_en = _make_var(prob, "s_en", lo=0.0)
+            s_p1 = _make_var(prob, "s_p1", lo=0.0)
+            s_p2 = _make_var(prob, "s_p2", lo=0.0)
+            s_pdi_pos = _make_var(prob, "s_pdi_pos", lo=0.0)
+            s_pdi_neg = _make_var(prob, "s_pdi_neg", lo=0.0)
+            s_for = _make_var(prob, "s_for", lo=0.0)
+            s_fndf = _make_var(prob, "s_fndf", lo=0.0)
+            s_cb = _make_var(prob, "s_cb", lo=0.0)
+            s_adf = _make_var(prob, "s_adf", lo=0.0)
+            s_ndf = _make_var(prob, "s_ndf", lo=0.0)
+            s_starch = _make_var(prob, "s_starch", lo=0.0)
+            s_ee = _make_var(prob, "s_ee", lo=0.0)
+            s_ca = _make_var(prob, "s_ca", lo=0.0)
+            s_ph = _make_var(prob, "s_ph", lo=0.0)
+            s_cap_lo = _make_var(prob, "s_cap_lo", lo=0.0)
+            s_cap_hi = _make_var(prob, "s_cap_hi", lo=0.0)
 
             dm_terms = [(ing.dmPct / 100.0) * x[ing.code] for ing in active]
             dm_tot = pulp.lpSum(dm_terms)
@@ -762,23 +761,38 @@ def _optimize(
             prob += ca_expr - s_cap_hi <= reqs["caPMax"] * ph_expr
 
             status = None
-            for mk_solver in (
-                lambda: pulp.PULP_CBC_CMD(msg=False, timeLimit=5),
+            solver_candidates = [
                 lambda: pulp.COIN_CMD(path="/usr/bin/cbc", msg=False, timeLimit=5),
+                lambda: pulp.PULP_CBC_CMD(msg=False, timeLimit=5),
+                lambda: pulp.COIN_CMD(path="/usr/bin/cbc", msg=False),
                 lambda: pulp.PULP_CBC_CMD(msg=False),
-            ):
+                lambda: None,
+            ]
+            for mk_solver in solver_candidates:
                 try:
-                    status = prob.solve(mk_solver())
+                    slv = mk_solver()
+                    status = prob.solve(slv) if slv is not None else prob.solve()
                     break
                 except Exception as exc:
                     print(f"[NutriRum LP] Solver fallback ({type(exc).__name__}): {exc}")
                     status = None
-            if status is None or pulp.LpStatus.get(status) not in ("Optimal", "Feasible"):
+
+            if status is None:
+                return None
+
+            is_ok = False
+            if isinstance(status, int):
+                is_ok = pulp.LpStatus.get(status) in ("Optimal", "Feasible")
+            else:
+                st_str = str(getattr(status, "status", status)).lower()
+                is_ok = ("optimal" in st_str) or ("feasible" in st_str) or (getattr(prob, "status", 0) == 1)
+            if not is_ok:
                 return None
 
             out = {i.code: 0.0 for i in ings}
             for ing in active:
-                val = pulp.value(x[ing.code])
+                var = x[ing.code]
+                val = var.value() if (hasattr(var, "value") and callable(var.value)) else pulp.value(var)
                 out[ing.code] = max(0.0, float(val)) if val is not None else 0.0
             return out
 

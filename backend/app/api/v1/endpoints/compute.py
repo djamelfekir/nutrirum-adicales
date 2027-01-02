@@ -737,12 +737,19 @@ def _optimize(
             prob += ca_expr + s_cap_lo >= (reqs["caPMin"] + 0.015) * ph_expr
             prob += ca_expr - s_cap_hi <= reqs["caPMax"] * ph_expr
 
-            try:
-                solver = pulp.PULP_CBC_CMD(msg=False, timeLimit=5)
-            except TypeError:
-                solver = pulp.PULP_CBC_CMD(msg=False)
-            status = prob.solve(solver)
-            if pulp.LpStatus.get(status) not in ("Optimal", "Feasible"):
+            status = None
+            for mk_solver in (
+                lambda: pulp.PULP_CBC_CMD(msg=False, timeLimit=5),
+                lambda: pulp.COIN_CMD(path="/usr/bin/cbc", msg=False, timeLimit=5),
+                lambda: pulp.PULP_CBC_CMD(msg=False),
+            ):
+                try:
+                    status = prob.solve(mk_solver())
+                    break
+                except Exception as exc:
+                    print(f"[NutriRum LP] Solver fallback ({type(exc).__name__}): {exc}")
+                    status = None
+            if status is None or pulp.LpStatus.get(status) not in ("Optimal", "Feasible"):
                 return None
 
             out = {i.code: 0.0 for i in ings}
